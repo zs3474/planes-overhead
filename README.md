@@ -19,10 +19,10 @@ Click **Use my location** and allow location access in your browser. The map cen
 
 ## Verify a live request
 
-1. Pick a **Location**. The map centers on your city and shows its demo aircraft. Click **Refresh** to fetch live aircraft near that city. A successful request switches the badge to **Live data** and shows the **OpenSky Network snapshot** time in the selected city’s time zone. **0 shown** is a valid result when OpenSky reports no airborne aircraft with positions in the area.
+1. Pick a **Location** and a **Radius** of **25 km**, **50 km**, or **100 km**. The dashed boundary is centered on your chosen location. Click **Refresh** to fetch live aircraft within that distance. A successful request switches the badge to **Live data** and shows the **OpenSky Network snapshot** time in the selected city’s time zone. **0 shown** is a valid result when there are no airborne aircraft with positions in the selected area.
 2. Click a plane. Its icon points in the direction of travel. **Track** shows OpenSky’s true track in degrees clockwise from true north. **Altitude** shows barometric altitude in feet. When OpenSky omits track, the map uses a crosshair and the detail says **Unavailable**.
-3. To check the request itself, open your browser’s developer tools, select **Network**, then click **Refresh** again. `GET /api/aircraft?city=chicago` is the request for Chicago. Check for `200`, `city` set to `chicago`, `source` set to `OpenSky Network`, and a `snapshotAt` timestamp in the response. The other city values are `boston` and `new-york`.
-4. Click **Use demo** to return to the five sample aircraft. **KITE508** points southeast at a track of **140°** and an altitude of **6,800 ft**.
+3. To check the request itself, open your browser’s developer tools, select **Network**, then click **Refresh** again. `GET /api/aircraft?city=chicago&radiusKm=50` is the request for 50 km around Chicago. Check for `200`, `city` set to `chicago`, `radiusKm` set to `50`, `source` set to `OpenSky Network`, and a `snapshotAt` timestamp in the response.
+4. Click **Use demo** and switch between **25 km**, **50 km**, and **100 km**. New York’s sample aircraft count is five, six, and seven, respectively. Shrinking or widening a live radius filters the last snapshot immediately. If the new radius reaches beyond that snapshot, click **Refresh** to load the full area.
 
 If a refresh fails, the page shows the error and keeps the previous view. You can also double-click `index.html` in Finder for an offline demo.
 

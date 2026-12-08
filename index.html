@@ -39,11 +39,18 @@
         <p>Select an aircraft to see its altitude and direction of travel.</p>
       </div>
       <div class="data-controls" role="group" aria-label="Aircraft data">
-        <label class="location-control" for="location-select">Location
+        <label class="select-control" for="location-select">Location
           <select id="location-select">
             <option value="boston">Boston</option>
             <option value="new-york" selected>New York</option>
             <option value="chicago">Chicago</option>
+          </select>
+        </label>
+        <label class="select-control" for="radius-select">Radius
+          <select id="radius-select">
+            <option value="25" selected>25 km</option>
+            <option value="50">50 km</option>
+            <option value="100">100 km</option>
           </select>
         </label>
         <button id="use-location" class="data-button" type="button"><svg class="icon" aria-hidden="true"><use href="#center-icon"/></svg>Use my location</button>
@@ -58,9 +65,12 @@
       <section class="panel map-panel" aria-labelledby="map-title">
         <div class="panel-heading">
           <h2 id="map-title"><svg class="icon" aria-hidden="true"><use href="#pin-icon"/></svg><span id="map-city">New York City, NY</span></h2>
-          <span id="map-coordinates" class="coordinates" aria-hidden="true">40.713° N &nbsp; 74.006° W</span>
+          <div class="map-meta">
+            <span id="map-radius" class="radius-caption">25 km radius</span>
+            <span id="map-coordinates" class="coordinates" aria-hidden="true">40.713° N &nbsp; 74.006° W</span>
+          </div>
         </div>
-        <div id="map" class="map" role="region" aria-label="Interactive map of New York City" aria-describedby="map-instructions" tabindex="0">
+        <div id="map" class="map" role="region" aria-label="Interactive map of New York City" aria-describedby="map-radius map-instructions" tabindex="0">
           <canvas id="basemap" aria-hidden="true"></canvas>
           <div id="aircraft-markers" class="aircraft-markers"></div>
           <div id="marker-details" class="marker-details" aria-hidden="true" hidden></div>

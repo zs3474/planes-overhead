@@ -4,6 +4,8 @@ const demoAircraft = [
   { id: 'demo-3', callsign: 'WAVE316', latOffset: -0.1118, lonOffset: -0.169, altitudeFeet: 21500, heading: 308 },
   { id: 'demo-4', callsign: 'LUMA082', latOffset: -0.1018, lonOffset: 0.166, altitudeFeet: 3250, heading: 225 },
   { id: 'demo-5', callsign: 'ORBT620', latOffset: 0.1602, lonOffset: 0.053, altitudeFeet: 17400, heading: 12 },
+  { id: 'demo-6', callsign: 'AERO305', latOffset: 0.31, lonOffset: -0.25, altitudeFeet: 28500, heading: 185 },
+  { id: 'demo-7', callsign: 'SKYL716', latOffset: -0.59, lonOffset: 0.38, altitudeFeet: 32000, heading: 335 },
 ];
 
 const newYorkPlaces = [
@@ -88,17 +90,24 @@ const locationButton = document.querySelector('#use-location');
 const refreshStatus = document.querySelector('#refresh-status');
 const locationStatus = document.querySelector('#location-status');
 const citySelect = document.querySelector('#location-select');
+const radiusSelect = document.querySelector('#radius-select');
+const mapRadius = document.querySelector('#map-radius');
 const deviceOption = new Option('My location', 'device');
 deviceOption.disabled = true;
 const mapSource = document.querySelector('#map-source');
 const number = new Intl.NumberFormat('en-US');
 const cardinalDirections = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-const milesPerLatitudeDegree = 69;
+const earthRadiusKm = 6371.0088;
+const radians = Math.PI / 180;
+const kmPerLatitudeDegree = earthRadiusKm * radians;
 const minZoom = 0.75;
 const maxZoom = 4;
 
 if (!cities[citySelect.value]) citySelect.value = 'new-york';
 let activeLocation = cities[citySelect.value];
+let radiusKm = Number(radiusSelect.value);
+let radiusOutline;
+let radiusExtent;
 let longitudeFactor;
 let landPaths;
 let roadPath;
@@ -122,11 +131,41 @@ function travelDirection(track) {
 }
 
 function pixelsPerDegree() {
-  return Math.min(view.width / 0.68, view.height / 0.44) * view.zoom;
+  const fitWidth = view.width / (radiusExtent.lon * longitudeFactor);
+  const fitHeight = view.height / radiusExtent.lat;
+  return 0.43 * Math.min(fitWidth, fitHeight) * view.zoom;
 }
 
 function wrapLongitude(lon) {
   return (lon % 360 + 540) % 360 - 180;
+}
+
+function distanceFromLocation({ lat, lon }) {
+  const dLat = (lat - activeLocation.lat) * radians;
+  const dLon = wrapLongitude(lon - activeLocation.lon) * radians;
+  const a = Math.sin(dLat / 2) ** 2
+    + Math.cos(activeLocation.lat * radians) * Math.cos(lat * radians) * Math.sin(dLon / 2) ** 2;
+  return 2 * earthRadiusKm * Math.asin(Math.sqrt(Math.min(1, a)));
+}
+
+function updateRadiusOutline() {
+  const startLat = activeLocation.lat * radians;
+  const arc = radiusKm / earthRadiusKm;
+  radiusOutline = Array.from({ length: 128 }, (_, index) => {
+    const bearing = 2 * Math.PI * index / 128;
+    const latitude = Math.sin(startLat) * Math.cos(arc) + Math.cos(startLat) * Math.sin(arc) * Math.cos(bearing);
+    const endLat = Math.asin(Math.max(-1, Math.min(1, latitude)));
+    const dLon = Math.atan2(
+      Math.sin(bearing) * Math.sin(arc) * Math.cos(startLat),
+      Math.cos(arc) - Math.sin(startLat) * Math.sin(endLat),
+    );
+    return { lat: endLat / radians, lon: wrapLongitude(activeLocation.lon + dLon / radians) };
+  });
+  radiusExtent = {
+    lat: Math.max(...radiusOutline.map(({ lat }) => Math.abs(lat - activeLocation.lat))),
+    lon: Math.max(...radiusOutline.map(({ lon }) => Math.abs(wrapLongitude(lon - activeLocation.lon)))),
+  };
+  mapRadius.textContent = `${radiusKm} km radius`;
 }
 
 function project(lat, lon) {
@@ -151,10 +190,10 @@ function mapPath(lines, closed, lonShift = 0) {
 
 function worldLandPaths() {
   const { lat, lon } = activeLocation;
-  const width = 1.5 / longitudeFactor;
+  const width = 3 / longitudeFactor;
   const paths = [];
   for (const [[west, south, east, north], rings] of worldMap.land) {
-    if (south > lat + 1.5 || north < lat - 1.5) continue;
+    if (south > lat + 2.5 || north < lat - 2.5) continue;
     for (const shift of [-360, 0, 360]) {
       if (west + shift <= lon + width && east + shift >= lon - width) {
         paths.push(mapPath(rings, true, shift));
@@ -186,8 +225,36 @@ function drawGeography(scale, center) {
   ctx.restore();
 }
 
+function drawRadius(scale) {
+  const points = radiusOutline.map(({ lat, lon }) => project(lat, lon));
+  const maxJump = 180 * scale * longitudeFactor;
+  let crossesEdge = false;
+  let previous = points[0];
+  ctx.beginPath();
+  ctx.moveTo(previous.x, previous.y);
+  for (const point of [...points.slice(1), points[0]]) {
+    if (Math.abs(point.x - previous.x) > maxJump) {
+      ctx.moveTo(point.x, point.y);
+      crossesEdge = true;
+    } else {
+      ctx.lineTo(point.x, point.y);
+    }
+    previous = point;
+  }
+  if (!crossesEdge) {
+    ctx.closePath();
+    ctx.fillStyle = '#65f0cb0c';
+    ctx.fill();
+  }
+  ctx.setLineDash([6, 5]);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#83e7cbbb';
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
 function drawRadar(center, scale) {
-  const step = scale * 0.055;
+  const step = scale * 0.055 * radiusKm / 25;
   ctx.beginPath();
   for (let x = center.x % step; x < view.width; x += step) {
     ctx.moveTo(x, 0);
@@ -201,22 +268,14 @@ function drawRadar(center, scale) {
   ctx.strokeStyle = '#94d0d01b';
   ctx.stroke();
 
-  ctx.beginPath();
-  for (const miles of [5, 10, 15]) {
-    const radius = miles / milesPerLatitudeDegree * scale;
-    ctx.moveTo(center.x + radius, center.y);
-    ctx.arc(center.x, center.y, radius, 0, 2 * Math.PI);
-  }
-  ctx.setLineDash([4, 5]);
-  ctx.strokeStyle = '#9be7d155';
-  ctx.stroke();
-  ctx.setLineDash([]);
+  drawRadius(scale);
 
   ctx.beginPath();
   ctx.moveTo(center.x - 5, center.y);
   ctx.lineTo(center.x + 5, center.y);
   ctx.moveTo(center.x, center.y - 5);
   ctx.lineTo(center.x, center.y + 5);
+  ctx.lineWidth = 1;
   ctx.strokeStyle = '#9be7d191';
   ctx.stroke();
 
@@ -300,9 +359,9 @@ function drawMap() {
     markerDetails.style.top = `${above >= 8 ? above : y + 45}px`;
   }
 
-  const scaleMiles = [1, 2, 5, 10, 20].findLast((miles) => miles * scale / milesPerLatitudeDegree <= 115) ?? 0.5;
-  scaleBar.style.width = `${scaleMiles * scale / milesPerLatitudeDegree}px`;
-  scaleLabel.textContent = `${scaleMiles} mi`;
+  const scaleKm = [1, 2, 5, 10, 20, 50].findLast((km) => km * scale / kmPerLatitudeDegree <= 115) ?? 0.5;
+  scaleBar.style.width = `${scaleKm * scale / kmPerLatitudeDegree}px`;
+  scaleLabel.textContent = `${scaleKm} km`;
   coordinates.textContent = `${formatCoordinate(view.lat, 'N', 'S')}  ${formatCoordinate(view.lon, 'E', 'W')}`;
   zoomIn.disabled = view.zoom >= maxZoom;
   zoomOut.disabled = view.zoom <= minZoom;
@@ -314,9 +373,11 @@ function requestDraw() {
 
 function moveCenter(lat, lon) {
   // Keep the view within the region around the selected location.
-  const north = Math.min(90, activeLocation.lat + 0.34);
-  const south = Math.max(-90, activeLocation.lat - 0.34);
-  const offset = Math.max(-0.58, Math.min(0.58, wrapLongitude(lon - activeLocation.lon)));
+  const latitudeLimit = Math.max(0.34, radiusExtent.lat);
+  const longitudeLimit = Math.max(0.58, radiusExtent.lon);
+  const north = Math.min(90, activeLocation.lat + latitudeLimit);
+  const south = Math.max(-90, activeLocation.lat - latitudeLimit);
+  const offset = Math.max(-longitudeLimit, Math.min(longitudeLimit, wrapLongitude(lon - activeLocation.lon)));
   view.lat = Math.max(south, Math.min(north, lat));
   view.lon = wrapLongitude(activeLocation.lon + offset);
   requestDraw();
@@ -324,7 +385,7 @@ function moveCenter(lat, lon) {
 
 function panBy(dx, dy) {
   const scale = pixelsPerDegree();
-  moveCenter(view.lat + dy / scale, view.lon - dx / (scale * longitudeFactor));
+  if (scale) moveCenter(view.lat + dy / scale, view.lon - dx / (scale * longitudeFactor));
 }
 
 function changeZoom(factor, x = view.width / 2, y = view.height / 2) {
@@ -345,7 +406,7 @@ function updateSelection(aircraft) {
     button.setAttribute('aria-pressed', String(button.dataset.aircraftId === aircraft?.id));
   }
   if (!aircraft) {
-    aircraftDetails.innerHTML = '<p class="empty-details">No airborne aircraft with positions were reported in this area.</p>';
+    aircraftDetails.innerHTML = '<p class="empty-details">No aircraft from this snapshot are within the selected radius.</p>';
     markerDetails.replaceChildren();
     return;
   }
@@ -446,20 +507,45 @@ function formatSnapshotTime(date) {
   }).format(date);
 }
 
+function renderCurrentAircraft() {
+  const aircraft = lastSnapshot?.aircraft ?? demoAircraft.map(({ latOffset, lonOffset, ...sample }) => ({
+    ...sample,
+    lat: Math.max(-90, Math.min(90, activeLocation.lat + latOffset)),
+    lon: wrapLongitude(activeLocation.lon + lonOffset),
+  }));
+  renderAircraft(aircraft.filter((plane) => distanceFromLocation(plane) <= radiusKm), Boolean(lastSnapshot));
+}
+
+function snapshotStatus() {
+  const status = `OpenSky Network snapshot · ${formatSnapshotTime(lastSnapshot.capturedAt)}`;
+  return lastSnapshot.radiusKm < radiusKm
+    ? `${status} · ${lastSnapshot.radiusKm} km loaded. Click Refresh for ${radiusKm} km.`
+    : status;
+}
+
+function changeRadius() {
+  radiusKm = Number(radiusSelect.value);
+  updateRadiusOutline();
+  resetMap();
+  renderCurrentAircraft();
+  if (lastSnapshot && !currentRequest) setNotice(refreshStatus, snapshotStatus());
+}
+
 async function refreshAircraft() {
   if (currentRequest || offline) return;
   const cityId = citySelect.value;
-  const params = new URLSearchParams({ city: cityId });
+  const requestedRadius = radiusKm;
+  const params = new URLSearchParams({ city: cityId, radiusKm: requestedRadius });
   if (cityId === 'device') {
-    params.set('lat', activeLocation.lat.toFixed(2));
-    params.set('lon', activeLocation.lon.toFixed(2));
+    params.set('lat', activeLocation.lat.toFixed(5));
+    params.set('lon', activeLocation.lon.toFixed(5));
   }
   const controller = new AbortController();
   currentRequest = controller;
   refreshButton.disabled = true;
   demoButton.hidden = false;
   const area = cityId === 'device' ? 'your location' : activeLocation.name;
-  setNotice(refreshStatus, `Fetching aircraft near ${area} from OpenSky Network…`);
+  setNotice(refreshStatus, `Fetching aircraft within ${requestedRadius} km of ${area}…`);
   try {
     const response = await fetch(`/api/aircraft?${params}`, {
       cache: 'no-store', signal: controller.signal,
@@ -477,17 +563,17 @@ async function refreshAircraft() {
       throw new Error('The local server returned an unreadable aircraft snapshot.');
     }
     if (currentRequest !== controller) return;
-    if ((payload.city ?? 'new-york') !== cityId) {
-      throw new Error('Restart the local server with python3 server.py to refresh this location.');
+    if (payload.city !== cityId || payload.radiusKm !== requestedRadius) {
+      throw new Error('Restart the local server with python3 server.py to use the selected radius.');
     }
     if (!lastSnapshot) resetMap();
-    lastSnapshot = capturedAt;
-    renderAircraft(payload.aircraft, true);
-    setNotice(refreshStatus, `OpenSky Network snapshot · ${formatSnapshotTime(capturedAt)}`);
+    lastSnapshot = { capturedAt, radiusKm: requestedRadius, aircraft: payload.aircraft };
+    renderCurrentAircraft();
+    setNotice(refreshStatus, snapshotStatus());
   } catch (error) {
     if (currentRequest !== controller) return;
     const message = error instanceof TypeError ? 'Couldn’t reach the local server.' : error.message;
-    const previous = lastSnapshot ? `Showing the snapshot from ${formatSnapshotTime(lastSnapshot)}.` : 'Still in Demo mode.';
+    const previous = lastSnapshot ? snapshotStatus() : 'Still in Demo mode.';
     setNotice(refreshStatus, `${message} ${previous}`, true);
   } finally {
     if (currentRequest === controller) {
@@ -503,12 +589,7 @@ function showDemo() {
   currentRequest = null;
   lastSnapshot = null;
   resetMap();
-  const samples = demoAircraft.map(({ latOffset, lonOffset, ...aircraft }) => ({
-    ...aircraft,
-    lat: Math.max(-90, Math.min(90, activeLocation.lat + latOffset)),
-    lon: wrapLongitude(activeLocation.lon + lonOffset),
-  }));
-  renderAircraft(samples, false);
+  renderCurrentAircraft();
   setNotice(refreshStatus, offline ? 'Start the local server to refresh live aircraft.' : '');
   refreshButton.disabled = offline;
   demoButton.hidden = true;
@@ -517,6 +598,7 @@ function showDemo() {
 function showLocation(location, mapKey) {
   activeLocation = location;
   longitudeFactor = Math.max(0.055, Math.cos(location.lat * Math.PI / 180));
+  updateRadiusOutline();
   const geography = cityMaps[mapKey];
   landPaths = geography ? geography.land.map((rings) => mapPath(rings, true)) : worldLandPaths();
   roadPath = mapPath(geography?.roads ?? [], false);
@@ -600,6 +682,7 @@ function useMyLocation() {
 }
 
 citySelect.addEventListener('change', showCity);
+radiusSelect.addEventListener('change', changeRadius);
 locationButton.addEventListener('click', useMyLocation);
 refreshButton.addEventListener('click', refreshAircraft);
 demoButton.addEventListener('click', () => {

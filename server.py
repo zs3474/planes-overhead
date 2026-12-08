@@ -22,11 +22,13 @@ PUBLIC_FILES = {
     "/map-data.js": ("map-data.js", "text/javascript"),
     "/app.js": ("app.js", "text/javascript"),
 }
-CITY_BOUNDS = {
-    "boston": {"lamin": 42.16, "lamax": 42.56, "lomin": -71.36, "lomax": -70.76},
-    "new-york": {"lamin": 40.51, "lamax": 40.91, "lomin": -74.31, "lomax": -73.70},
-    "chicago": {"lamin": 41.68, "lamax": 42.08, "lomin": -87.93, "lomax": -87.33},
+CITY_CENTERS = {
+    "boston": (42.3601, -71.0589),
+    "new-york": (40.7128, -74.006),
+    "chicago": (41.8781, -87.6298),
 }
+RADIUS_OPTIONS = ("25", "50", "100")
+EARTH_RADIUS_KM = 6371.0088
 STATES_URL = "https://opensky-network.org/api/states/all"
 TOKEN_URL = (
     "https://auth.opensky-network.org/auth/realms/opensky-network"
@@ -57,26 +59,52 @@ def finite_number(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
-def device_bounds(query):
+def device_center(query):
     latitude, = query.get("lat", [])
     longitude, = query.get("lon", [])
     lat, lon = float(latitude), float(longitude)
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         raise ValueError("Invalid coordinates")
-    lat, lon = round(lat, 2), round(lon, 2)
-    latitudes = {"lamin": max(-90, lat - 0.20), "lamax": min(90, lat + 0.20)}
-    longitude_radius = 0.22 / max(0.055, math.cos(math.radians(lat)))
-    west, east = lon - longitude_radius, lon + longitude_radius
-    if west < -180:
-        intervals = [(west + 360, 180), (-180, east)]
-    elif east > 180:
-        intervals = [(west, 180), (-180, east - 360)]
+    return lat, lon
+
+
+def search_boxes(center, radius_km):
+    lat, lon = center
+    angle = radius_km / EARTH_RADIUS_KM
+    latitude_radius = math.degrees(angle)
+    south, north = max(-90, lat - latitude_radius), min(90, lat + latitude_radius)
+    if south == -90 or north == 90:
+        intervals = [(-180, 180)]
     else:
-        intervals = [(west, east)]
-    return [{**latitudes, "lomin": round(left, 4), "lomax": round(right, 4)} for left, right in intervals]
+        longitude_radius = math.degrees(math.asin(min(1, math.sin(angle) / math.cos(math.radians(lat)))))
+        west, east = lon - longitude_radius, lon + longitude_radius
+        if west < -180:
+            intervals = [(west + 360, 180), (-180, east)]
+        elif east > 180:
+            intervals = [(west, 180), (-180, east - 360)]
+        else:
+            intervals = [(west, east)]
+
+    # Round outward before sending a bounding box to OpenSky.
+    return [{
+        "lamin": math.floor(south * 100) / 100,
+        "lamax": math.ceil(north * 100) / 100,
+        "lomin": math.floor(left * 100) / 100,
+        "lomax": math.ceil(right * 100) / 100,
+    } for left, right in intervals]
 
 
-def aircraft_snapshot(payload, bounds):
+def distance_km(center, lat, lon):
+    start_lat, start_lon = center
+    a = (
+        math.sin(math.radians(lat - start_lat) / 2) ** 2
+        + math.cos(math.radians(start_lat)) * math.cos(math.radians(lat))
+        * math.sin(math.radians(lon - start_lon) / 2) ** 2
+    )
+    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(min(1, a)))
+
+
+def aircraft_snapshot(payload, bounds, center, radius_km):
     timestamp = payload.get("time") if isinstance(payload, dict) else None
     if not finite_number(timestamp) or "states" not in payload:
         raise ValueError("Missing OpenSky snapshot fields")
@@ -93,6 +121,8 @@ def aircraft_snapshot(payload, bounds):
         if on_ground or not (finite_number(lat) and finite_number(lon)):
             continue
         if not (bounds["lamin"] <= lat <= bounds["lamax"] and bounds["lomin"] <= lon <= bounds["lomax"]):
+            continue
+        if distance_km(center, lat, lon) > radius_km:
             continue
         if not isinstance(icao24, str) or not re.fullmatch(r"[a-fA-F0-9]{6}", icao24):
             continue
@@ -156,13 +186,13 @@ class OpenSkyClient:
             headers["Authorization"] = f"Bearer {token}"
         return request_json(f"{STATES_URL}?{urlencode(bounds)}", headers=headers)
 
-    def snapshot(self, city, boxes):
+    def snapshot(self, city, center, radius_km):
         if bool(self.client_id) != bool(self.client_secret):
             raise OpenSkyError(503, "Set both OpenSky API client variables on the server, or leave both unset.")
         token = self.access_token() if self.client_id else None
         snapshots = []
         try:
-            for bounds in boxes:
+            for bounds in search_boxes(center, radius_km):
                 try:
                     payload = self.fetch_states(bounds, token)
                 except HTTPError as error:
@@ -171,13 +201,14 @@ class OpenSkyClient:
                     error.close()
                     token = self.access_token(rejected_token=token)
                     payload = self.fetch_states(bounds, token)
-                snapshots.append(aircraft_snapshot(payload, bounds))
+                snapshots.append(aircraft_snapshot(payload, bounds, center, radius_km))
         except HTTPError as error:
             raise upstream_error(error) from None
         aircraft = {plane["id"]: plane for snapshot in snapshots for plane in snapshot["aircraft"]}
         return {
             "source": "OpenSky Network",
             "city": city,
+            "radiusKm": radius_km,
             "snapshotAt": min(snapshot["snapshotAt"] for snapshot in snapshots),
             "aircraft": sorted(aircraft.values(), key=lambda plane: (plane["callsign"], plane["id"])),
         }
@@ -225,17 +256,21 @@ class Handler(BaseHTTPRequestHandler):
                 return
             query = parse_qs(url.query, keep_blank_values=True)
             cities = query.get("city", ["new-york"])
-            if len(cities) != 1 or (cities[0] != "device" and cities[0] not in CITY_BOUNDS):
+            if len(cities) != 1 or (cities[0] != "device" and cities[0] not in CITY_CENTERS):
                 self.send_json(400, {"error": "Choose a city or use your location."})
+                return
+            radii = query.get("radiusKm", ["25"])
+            if len(radii) != 1 or radii[0] not in RADIUS_OPTIONS:
+                self.send_json(400, {"error": "Choose a radius of 25, 50, or 100 km."})
                 return
             city = cities[0]
             try:
-                boxes = device_bounds(query) if city == "device" else [CITY_BOUNDS[city]]
+                center = device_center(query) if city == "device" else CITY_CENTERS[city]
             except ValueError:
                 self.send_json(400, {"error": "The location coordinates were invalid. Try locating again or pick a city."})
                 return
             try:
-                snapshot = self.server.opensky.snapshot(city, boxes)
+                snapshot = self.server.opensky.snapshot(city, center, int(radii[0]))
             except OpenSkyError as error:
                 self.send_json(error.status, {"error": str(error)})
             except (TimeoutError, URLError):

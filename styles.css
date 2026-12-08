@@ -66,8 +66,8 @@ h1, h2, h3, p { margin: 0; }
 h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 720; letter-spacing: -.065em; }
 .intro p { margin-top: .85rem; color: var(--muted); font-size: 1.06rem; line-height: 1.5; }
 .data-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .55rem; }
-.location-control { position: relative; display: grid; gap: .3rem; color: var(--muted); font-size: .875rem; }
-.location-control::after {
+.select-control { position: relative; display: grid; gap: .3rem; color: var(--muted); font-size: .875rem; }
+.select-control::after {
   content: '';
   position: absolute;
   right: .88rem;
@@ -79,7 +79,7 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
   transform: rotate(45deg);
   pointer-events: none;
 }
-.location-control select {
+.select-control select {
   appearance: none;
   min-height: 2.65rem;
   min-width: 7.5rem;
@@ -92,6 +92,7 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
   font-weight: 650;
   cursor: pointer;
 }
+#radius-select { min-width: 6.25rem; }
 .data-button {
   display: inline-flex;
   justify-content: center;
@@ -119,6 +120,8 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: .8rem; min-height: 3.6rem; padding: .8rem 1.15rem; }
 .panel-heading h2 { display: flex; align-items: center; gap: .45rem; font-size: 1rem; font-weight: 660; }
 .map-panel h2 .icon { width: 1.1rem; height: 1.1rem; color: var(--mint); }
+.map-meta { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: .35rem .75rem; }
+.radius-caption { color: var(--mint); font: 600 .78rem var(--mono); white-space: nowrap; }
 .coordinates { color: var(--muted); font: .78rem var(--mono); white-space: nowrap; }
 .map { position: relative; height: clamp(30rem, 63vh, 44rem); overflow: hidden; background: #112532; cursor: grab; touch-action: none; }
 .map:focus-visible { outline-offset: -3px; }
