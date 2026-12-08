@@ -40,6 +40,8 @@ Select **Replay demo** to see 10 minutes of fictional flights around the selecte
 
 The selected plane’s trail runs from the start of replay to its highlighted marker at the current time. Scrub backward to shorten the trail. If the selected plane leaves the radius, its marker and trail return when you scrub to a time when it’s in range.
 
+Click **Replay altitude** in **Flight details** to pause and jump to that time. The chart follows the selected aircraft and the **ft / m** setting. You can also tab to the chart and use the arrow keys to seek while keeping the chart in view.
+
 Select **Replay demo** again to return to Demo mode or your previous live snapshot. Select **Refresh** to request live aircraft. The replay also works offline.
 
 ## Optional OpenSky API client

@@ -108,6 +108,15 @@ const replayControls = document.querySelector('#replay-controls');
 const replayPlayback = document.querySelector('#replay-playback');
 const replaySlider = document.querySelector('#replay-time');
 const replayElapsed = document.querySelector('#replay-elapsed');
+const replayAltitudeChart = document.querySelector('#replay-altitude-chart');
+const replayAltitudeGraph = document.querySelector('#replay-altitude-graph');
+const replayAltitudeCanvas = document.querySelector('#replay-altitude-canvas');
+const replayAltitudeContext = replayAltitudeCanvas.getContext('2d');
+const replayAltitudeTime = document.querySelector('#replay-altitude-time');
+const replayAltitudeReading = document.querySelector('#replay-altitude-reading');
+const replayAltitudeHigh = document.querySelector('#replay-altitude-high');
+const replayAltitudeLow = document.querySelector('#replay-altitude-low');
+const replayAltitudeMissing = document.querySelector('#replay-altitude-missing');
 const locationButton = document.querySelector('#use-location');
 const modeBadge = document.querySelector('#mode-badge');
 const modeLabel = document.querySelector('#mode-label');
@@ -149,6 +158,7 @@ const maxZoom = 4;
 const narrowLayout = window.matchMedia('(max-width: 49rem)');
 const replayDuration = Number(replaySlider.max);
 const replaySpeed = 10;
+const replayPlotInset = 8;
 
 if (!cities[citySelect.value]) citySelect.value = 'new-york';
 let activeLocation = cities[citySelect.value];
@@ -519,9 +529,96 @@ function renderAltitudeChart(aircraft) {
   }
 }
 
+function renderReplayAltitudeChart() {
+  const track = replayTracks?.get(replaySelectedId);
+  replayAltitudeChart.hidden = !track;
+  if (!track) return;
+
+  const factor = altitudeMeters.checked ? metersPerFoot : 1;
+  const altitudes = track.map(({ altitudeFeet }) => Number.isFinite(altitudeFeet) ? altitudeFeet * factor : null);
+  const reported = altitudes.filter(Number.isFinite);
+  replayAltitudeGraph.hidden = !reported.length;
+  replayAltitudeMissing.hidden = Boolean(reported.length);
+  if (!reported.length) {
+    replayAltitudeReading.textContent = '';
+    return;
+  }
+
+  const time = formatReplayTime(replaySecond);
+  const altitude = altitudeText(track[replaySecond]);
+  replayAltitudeReading.textContent = `${time} · ${altitude}`;
+  replayAltitudeTime.value = replaySecond;
+  replayAltitudeTime.setAttribute('aria-valuetext', `${time} of ${formatReplayTime(replayDuration)}, altitude ${altitude}`);
+
+  const unit = altitudeMeters.checked ? 'm' : 'ft';
+  const step = altitudeMeters.checked ? 500 : 1000;
+  const low = Math.floor(Math.min(...reported) / step) * step;
+  const high = Math.max(low + step, Math.ceil(Math.max(...reported) / step) * step);
+  replayAltitudeHigh.textContent = `${number.format(high)} ${unit}`;
+  replayAltitudeLow.textContent = `${number.format(low)} ${unit}`;
+  drawReplayAltitude(altitudes, low, high);
+}
+
+function drawReplayAltitude(altitudes, low, high) {
+  const { width, height } = replayAltitudeCanvas.getBoundingClientRect();
+  const ratio = window.devicePixelRatio || 1;
+  const pixelWidth = Math.round(width * ratio);
+  const pixelHeight = Math.round(height * ratio);
+  if (!pixelWidth || !pixelHeight) return;
+  if (replayAltitudeCanvas.width !== pixelWidth) replayAltitudeCanvas.width = pixelWidth;
+  if (replayAltitudeCanvas.height !== pixelHeight) replayAltitudeCanvas.height = pixelHeight;
+
+  const plot = replayAltitudeContext;
+  const left = replayPlotInset;
+  const top = replayPlotInset;
+  const right = width - replayPlotInset;
+  const bottom = height - replayPlotInset;
+  const xAt = (second) => left + (right - left) * second / replayDuration;
+  const yAt = (altitude) => bottom - (bottom - top) * (altitude - low) / (high - low);
+  plot.setTransform(ratio, 0, 0, ratio, 0, 0);
+  plot.clearRect(0, 0, width, height);
+  plot.beginPath();
+  for (const y of [top, (top + bottom) / 2, bottom]) {
+    plot.moveTo(left, y);
+    plot.lineTo(right, y);
+  }
+  plot.strokeStyle = '#334256';
+  plot.lineWidth = 1;
+  plot.stroke();
+
+  plot.beginPath();
+  let connected = false;
+  for (const [second, altitude] of altitudes.entries()) {
+    if (altitude !== null) {
+      if (connected) plot.lineTo(xAt(second), yAt(altitude));
+      else plot.moveTo(xAt(second), yAt(altitude));
+    }
+    connected = altitude !== null;
+  }
+  plot.strokeStyle = '#65f0cb';
+  plot.lineWidth = 2;
+  plot.stroke();
+
+  const x = xAt(replaySecond);
+  plot.beginPath();
+  plot.moveTo(x, top);
+  plot.lineTo(x, bottom);
+  plot.strokeStyle = '#a1afc2';
+  plot.lineWidth = 1;
+  plot.stroke();
+
+  const altitude = altitudes[replaySecond];
+  if (altitude === null) return;
+  plot.beginPath();
+  plot.arc(x, yAt(altitude), 4.5, 0, 2 * Math.PI);
+  plot.fillStyle = '#f1f5fa';
+  plot.fill();
+}
+
 function updateSelection(aircraft) {
   selectedAircraft = aircraft;
   if (replayTracks && aircraft) replaySelectedId = aircraft.id;
+  renderReplayAltitudeChart();
   for (const button of document.querySelectorAll('[data-aircraft-id]')) {
     button.setAttribute('aria-pressed', String(button.dataset.aircraftId === aircraft?.id));
   }
@@ -730,17 +827,27 @@ function renderCurrentAircraft() {
   renderAircraft(visibleAircraft);
 }
 
-function seekReplay(second) {
-  replaySecond = second;
+function formatReplayTime(second) {
   const minutes = Math.floor(second / 60);
   const seconds = String(second % 60).padStart(2, '0');
-  const time = `${minutes}:${seconds}`;
+  return `${minutes}:${seconds}`;
+}
+
+function seekReplay(second) {
+  replaySecond = second;
+  const time = formatReplayTime(second);
   replaySlider.value = second;
   replaySlider.setAttribute('aria-valuetext', `${time} of 10:00`);
   replayElapsed.textContent = time;
   renderCurrentAircraft();
   if (nextFrame !== null) cancelAnimationFrame(nextFrame);
   drawMap();
+}
+
+function seekFromAltitudeChart(second) {
+  pauseReplay();
+  seekReplay(second);
+  if (selectedAircraft) selectAircraft(selectedAircraft);
 }
 
 function pauseReplay() {
@@ -1082,6 +1189,15 @@ replaySlider.addEventListener('input', () => {
   pauseReplay();
   seekReplay(replaySlider.valueAsNumber);
 });
+replayAltitudeTime.addEventListener('input', () => seekFromAltitudeChart(replayAltitudeTime.valueAsNumber));
+replayAltitudeCanvas.addEventListener('click', (event) => {
+  const { left, width } = replayAltitudeCanvas.getBoundingClientRect();
+  const progress = (event.clientX - left - replayPlotInset) / (width - 2 * replayPlotInset);
+  seekFromAltitudeChart(Math.round(Math.max(0, Math.min(1, progress)) * replayDuration));
+  if (narrowLayout.matches && selectedAircraft) map.scrollIntoView({ block: 'nearest' });
+  else replayAltitudeTime.focus({ preventScroll: true });
+});
+new ResizeObserver(renderReplayAltitudeChart).observe(replayAltitudeCanvas);
 searchAreaButton.addEventListener('click', () => {
   if (mapCenterChanged()) refreshAircraft(coordinateLocation('map', view.lat, view.lon));
 });
