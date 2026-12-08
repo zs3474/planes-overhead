@@ -78,6 +78,8 @@ const ctx = canvas.getContext('2d');
 const markerLayer = document.querySelector('#aircraft-markers');
 const markerDetails = document.querySelector('#marker-details');
 const aircraftList = document.querySelector('#aircraft-list');
+const altitudeChart = document.querySelector('#altitude-chart');
+const altitudeBands = altitudeChart.querySelectorAll('[data-altitude-band]');
 const flightDetails = document.querySelector('.flight-details');
 const aircraftDetails = document.querySelector('#aircraft-details');
 const coordinates = document.querySelector('#map-coordinates');
@@ -418,6 +420,23 @@ function altitudeText({ altitudeFeet }) {
   return `${number.format(meters)} m`;
 }
 
+function renderAltitudeChart(aircraft) {
+  const counts = { low: 0, middle: 0, high: 0, missing: 0 };
+  for (const { altitudeFeet } of aircraft) {
+    if (!Number.isFinite(altitudeFeet)) counts.missing += 1;
+    else if (altitudeFeet < 10000) counts.low += 1;
+    else if (altitudeFeet <= 30000) counts.middle += 1;
+    else counts.high += 1;
+  }
+
+  const scale = Math.max(1, ...Object.values(counts));
+  for (const band of altitudeBands) {
+    const count = counts[band.dataset.altitudeBand];
+    band.querySelector('.altitude-count').textContent = number.format(count);
+    band.querySelector('.altitude-bar').style.setProperty('--altitude-bar-width', `${100 * count / scale}%`);
+  }
+}
+
 function updateSelection(aircraft) {
   selectedAircraft = aircraft;
   for (const button of document.querySelectorAll('[data-aircraft-id]')) {
@@ -481,6 +500,7 @@ function renderAircraft(aircraft, live) {
   markerLayer.classList.toggle('is-live', live);
   document.querySelector('#aircraft-title').textContent = live ? 'Nearby aircraft' : 'Demo aircraft';
   document.querySelector('#aircraft-count').textContent = `${aircraft.length} shown`;
+  renderAltitudeChart(aircraft);
   aircraftList.setAttribute('aria-label', live ? 'Nearby aircraft, nearest first' : 'Fictional aircraft, nearest first');
 
   for (const flight of aircraft) {
@@ -761,7 +781,7 @@ function useMyLocation() {
 }
 
 function arrangeAircraftPanel() {
-  if (narrowLayout.matches) aircraftList.before(flightDetails);
+  if (narrowLayout.matches) altitudeChart.before(flightDetails);
   else aircraftList.after(flightDetails);
 }
 

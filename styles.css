@@ -229,6 +229,15 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .aircraft-panel { align-self: start; }
 .aircraft-heading { border-bottom: 1px solid #273244; }
 .aircraft-count { padding: .26rem .55rem; border: 1px solid #344155; border-radius: .4rem; background: #1c2533; color: #b9c6d8; font: .75rem var(--mono); white-space: nowrap; }
+.altitude-chart { padding: .85rem .95rem; border-bottom: 1px solid var(--border); }
+.altitude-chart h3 { color: #b8c6d7; font-size: .875rem; font-weight: 620; }
+.altitude-bands { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: .45rem .65rem; margin: .65rem 0 0; }
+.altitude-bands dt { color: var(--muted); font-size: .8125rem; }
+.altitude-bands dd { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .45rem; margin: 0; }
+.altitude-track { height: .42rem; overflow: hidden; border-radius: 999px; background: #293649; }
+.altitude-bar { display: block; width: var(--altitude-bar-width, 0%); height: 100%; border-radius: inherit; background: var(--mint); }
+[data-altitude-band="missing"] .altitude-bar { background: #ffcf87; }
+.altitude-count { min-width: 2.25ch; color: var(--text); text-align: right; font: 650 .8125rem var(--mono); }
 .aircraft-list { list-style: none; display: grid; gap: .4rem; max-height: min(24rem, 52vh); overflow-y: auto; margin: 0; padding: .95rem; }
 .aircraft-list:empty { display: none; }
 .empty-details { margin-top: .55rem; color: var(--muted); font-size: .88rem; }
@@ -333,6 +342,7 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
   .view-map-link { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--mint); font-size: .875rem; text-underline-offset: .16em; }
   .unit-toggle label span { min-width: 2.75rem; min-height: 2.75rem; }
   .aircraft-list { max-height: none; overflow: visible; padding: .75rem; }
+  .altitude-chart { padding-inline: .75rem; }
   .aircraft-row { min-height: 3.2rem; }
   .aircraft-name { font-size: .94rem; }
   .aircraft-distance, .aircraft-altitude, .metrics dt { font-size: .875rem; }

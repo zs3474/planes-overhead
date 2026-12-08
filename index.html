@@ -107,6 +107,31 @@
           <h2 id="aircraft-title">Demo aircraft</h2>
           <span id="aircraft-count" class="aircraft-count"></span>
         </div>
+        <section id="altitude-chart" class="altitude-chart" aria-labelledby="altitude-chart-title">
+          <h3 id="altitude-chart-title">Aircraft by altitude</h3>
+          <dl class="altitude-bands">
+            <dt>Below 10,000 ft</dt>
+            <dd data-altitude-band="low">
+              <span class="altitude-track" aria-hidden="true"><span class="altitude-bar"></span></span>
+              <span class="altitude-count">0</span>
+            </dd>
+            <dt>10,000–30,000 ft</dt>
+            <dd data-altitude-band="middle">
+              <span class="altitude-track" aria-hidden="true"><span class="altitude-bar"></span></span>
+              <span class="altitude-count">0</span>
+            </dd>
+            <dt>Above 30,000 ft</dt>
+            <dd data-altitude-band="high">
+              <span class="altitude-track" aria-hidden="true"><span class="altitude-bar"></span></span>
+              <span class="altitude-count">0</span>
+            </dd>
+            <dt>Missing altitude</dt>
+            <dd data-altitude-band="missing">
+              <span class="altitude-track" aria-hidden="true"><span class="altitude-bar"></span></span>
+              <span class="altitude-count">0</span>
+            </dd>
+          </dl>
+        </section>
         <ul id="aircraft-list" class="aircraft-list" aria-label="Fictional aircraft, nearest first"></ul>
         <section class="flight-details" aria-labelledby="details-title">
           <div class="details-heading">

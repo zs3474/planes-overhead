@@ -25,6 +25,7 @@ Click **Use my location** and allow location access in your browser. The map cen
 4. **Hide ground aircraft** starts checked. Uncheck it to include aircraft that OpenSky reports as **On ground**. The checkbox filters the current snapshot immediately. In Demo mode, unchecking it reveals the fictional aircraft **RAMP218**.
 5. With **Hide ground aircraft** checked, New York’s demo counts are five, six, and seven for **25 km**, **50 km**, and **100 km**. Shrinking or widening a live radius filters the last snapshot immediately. If the new radius reaches beyond that snapshot, click **Refresh** to load the full area.
 6. The aircraft list shows the filtered aircraft nearest first, with distance in kilometers from the selected city or your location. Click a row to highlight that aircraft and open its popup on the map.
+7. **Aircraft by altitude** counts the same filtered aircraft as the list. The middle band includes 10,000 and 30,000 ft. Aircraft with unavailable altitude appear under **Missing altitude**.
 
 If a refresh fails after live data loaded, the badge changes to **Older live data**. The map keeps the last successful snapshot and its timestamps until a refresh succeeds or you change locations or choose **Use demo**. If the first refresh fails, the page stays in Demo mode. You can also double-click `index.html` in Finder for an offline demo.
 
