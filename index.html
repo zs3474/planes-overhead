@@ -100,7 +100,20 @@
         </div>
         <ul id="aircraft-list" class="aircraft-list" aria-label="Fictional aircraft"></ul>
         <section class="flight-details" aria-labelledby="details-title">
-          <h3 id="details-title">Flight details</h3>
+          <div class="details-heading">
+            <h3 id="details-title">Flight details</h3>
+            <fieldset id="altitude-units" class="unit-toggle">
+              <legend class="screen-reader-only">Altitude unit</legend>
+              <label>
+                <input id="altitude-feet" class="screen-reader-only" type="radio" name="altitude-unit" value="ft" aria-label="Feet" checked>
+                <span aria-hidden="true">ft</span>
+              </label>
+              <label>
+                <input id="altitude-meters" class="screen-reader-only" type="radio" name="altitude-unit" value="m" aria-label="Meters">
+                <span aria-hidden="true">m</span>
+              </label>
+            </fieldset>
+          </div>
           <div id="aircraft-details" aria-live="polite" aria-atomic="true"></div>
         </section>
       </aside>

@@ -93,6 +93,8 @@ const locationStatus = document.querySelector('#location-status');
 const citySelect = document.querySelector('#location-select');
 const radiusSelect = document.querySelector('#radius-select');
 const hideGround = document.querySelector('#hide-ground');
+const altitudeUnits = document.querySelector('#altitude-units');
+const altitudeMeters = document.querySelector('#altitude-meters');
 const mapRadius = document.querySelector('#map-radius');
 const deviceOption = new Option('My location', 'device');
 deviceOption.disabled = true;
@@ -398,8 +400,11 @@ function changeZoom(factor, x = view.width / 2, y = view.height / 2) {
   moveCenter(view.lat - (y - view.height / 2) * delta, view.lon + (x - view.width / 2) * delta / longitudeFactor);
 }
 
-function altitudeText(aircraft) {
-  return aircraft.altitudeFeet === null ? 'Unavailable' : `${number.format(aircraft.altitudeFeet)} ft`;
+function altitudeText({ altitudeFeet }) {
+  if (!Number.isFinite(altitudeFeet)) return 'Unavailable';
+  if (!altitudeMeters.checked) return `${number.format(altitudeFeet)} ft`;
+  const meters = Math.round(altitudeFeet * 0.3048) || 0;
+  return `${number.format(meters)} m`;
 }
 
 function updateSelection(aircraft) {
@@ -528,6 +533,15 @@ function renderCurrentAircraft() {
     (!hideGround.checked || !plane.onGround) && distanceFromLocation(plane) <= radiusKm
   ));
   renderAircraft(visibleAircraft, Boolean(lastSnapshot));
+}
+
+function updateAltitudeUnits() {
+  aircraftInView.forEach((aircraft, index) => {
+    const value = aircraftList.children[index].querySelector('.aircraft-altitude');
+    value.textContent = aircraft.onGround ? 'On ground' : altitudeText(aircraft);
+  });
+  if (selectedAircraft) updateSelection(selectedAircraft);
+  requestDraw();
 }
 
 function snapshotStatus() {
@@ -701,6 +715,7 @@ function useMyLocation() {
 citySelect.addEventListener('change', showCity);
 radiusSelect.addEventListener('change', changeRadius);
 hideGround.addEventListener('change', renderCurrentAircraft);
+altitudeUnits.addEventListener('change', updateAltitudeUnits);
 locationButton.addEventListener('click', useMyLocation);
 refreshButton.addEventListener('click', refreshAircraft);
 demoButton.addEventListener('click', () => {

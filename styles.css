@@ -251,7 +251,13 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .aircraft-row[aria-pressed="true"] .aircraft-name { color: var(--mint); }
 .aircraft-altitude { color: #bcc8d7; font: .78rem var(--mono); white-space: nowrap; }
 .flight-details { border-top: 1px solid var(--border); padding: 1rem .95rem .95rem; }
+.details-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .flight-details h3 { color: #b8c6d7; font-size: .875rem; font-weight: 620; }
+.unit-toggle { display: flex; gap: .12rem; min-width: 0; margin: 0; padding: .16rem; border: 1px solid #3b4b5f; border-radius: .5rem; background: #101623; }
+.unit-toggle label { cursor: pointer; }
+.unit-toggle label span { display: grid; place-items: center; min-width: 2rem; min-height: 1.85rem; border-radius: .32rem; color: var(--muted); font: 650 .82rem var(--mono); }
+.unit-toggle input:checked + span { background: #214745; color: var(--mint); }
+.unit-toggle input:focus-visible + span { outline: 2px solid var(--mint); outline-offset: -2px; }
 .detail-callsign { margin-top: .45rem; color: var(--mint); font: 650 1.33rem var(--mono); letter-spacing: -.025em; }
 .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: .48rem; margin: .85rem 0 0; }
 .metrics div { min-width: 0; padding: .62rem .53rem; border: 1px solid #2c394c; border-radius: .55rem; background: #101623; }
