@@ -104,7 +104,7 @@ def distance_km(center, lat, lon):
     return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(min(1, a)))
 
 
-def aircraft_snapshot(payload, bounds, center, radius_km):
+def aircraft_snapshot(payload, bounds, center, radius_km, include_ground=False):
     timestamp = payload.get("time") if isinstance(payload, dict) else None
     if not finite_number(timestamp) or "states" not in payload:
         raise ValueError("Missing OpenSky snapshot fields")
@@ -118,7 +118,10 @@ def aircraft_snapshot(payload, bounds, center, radius_km):
         if not isinstance(state, list) or len(state) < 11:
             continue
         icao24, callsign, _, _, _, lon, lat, baro_altitude, on_ground, _, true_track = state[:11]
-        if on_ground or not (finite_number(lat) and finite_number(lon)):
+        if (on_ground and not include_ground) or not (finite_number(lat) and finite_number(lon)):
+            continue
+        # Extended state vectors identify airport vehicles and obstacles.
+        if len(state) > 17 and state[17] in (16, 17, 18, 19, 20):
             continue
         if not (bounds["lamin"] <= lat <= bounds["lamax"] and bounds["lomin"] <= lon <= bounds["lomax"]):
             continue
@@ -132,6 +135,7 @@ def aircraft_snapshot(payload, bounds, center, radius_km):
             "callsign": callsign or icao24.upper(),
             "lat": lat,
             "lon": lon,
+            "onGround": bool(on_ground),
             "altitudeFeet": round(baro_altitude * FEET_PER_METER) if finite_number(baro_altitude) else None,
             # Preserve the existing response field for OpenSky's true track.
             "heading": true_track % 360 if finite_number(true_track) else None,
@@ -180,13 +184,14 @@ class OpenSkyClient:
             self.token_expires_at = monotonic() + max(0, lifetime - 30 if finite_number(lifetime) else 0)
             return token
 
-    def fetch_states(self, bounds, token):
+    def fetch_states(self, bounds, token, include_ground):
         headers = {"Cache-Control": "no-cache"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
-        return request_json(f"{STATES_URL}?{urlencode(bounds)}", headers=headers)
+        params = {**bounds, "extended": 1} if include_ground else bounds
+        return request_json(f"{STATES_URL}?{urlencode(params)}", headers=headers)
 
-    def snapshot(self, city, center, radius_km):
+    def snapshot(self, city, center, radius_km, include_ground=False):
         if bool(self.client_id) != bool(self.client_secret):
             raise OpenSkyError(503, "Set both OpenSky API client variables on the server, or leave both unset.")
         token = self.access_token() if self.client_id else None
@@ -194,14 +199,14 @@ class OpenSkyClient:
         try:
             for bounds in search_boxes(center, radius_km):
                 try:
-                    payload = self.fetch_states(bounds, token)
+                    payload = self.fetch_states(bounds, token, include_ground)
                 except HTTPError as error:
                     if error.code != 401 or not token:
                         raise
                     error.close()
                     token = self.access_token(rejected_token=token)
-                    payload = self.fetch_states(bounds, token)
-                snapshots.append(aircraft_snapshot(payload, bounds, center, radius_km))
+                    payload = self.fetch_states(bounds, token, include_ground)
+                snapshots.append(aircraft_snapshot(payload, bounds, center, radius_km, include_ground))
         except HTTPError as error:
             raise upstream_error(error) from None
         aircraft = {plane["id"]: plane for snapshot in snapshots for plane in snapshot["aircraft"]}
@@ -209,6 +214,7 @@ class OpenSkyClient:
             "source": "OpenSky Network",
             "city": city,
             "radiusKm": radius_km,
+            "includeGround": include_ground,
             "snapshotAt": min(snapshot["snapshotAt"] for snapshot in snapshots),
             "aircraft": sorted(aircraft.values(), key=lambda plane: (plane["callsign"], plane["id"])),
         }
@@ -263,6 +269,10 @@ class Handler(BaseHTTPRequestHandler):
             if len(radii) != 1 or radii[0] not in RADIUS_OPTIONS:
                 self.send_json(400, {"error": "Choose a radius of 25, 50, or 100 km."})
                 return
+            ground = query.get("includeGround", ["0"])
+            if ground not in (["0"], ["1"]):
+                self.send_json(400, {"error": "includeGround must be 0 or 1."})
+                return
             city = cities[0]
             try:
                 center = device_center(query) if city == "device" else CITY_CENTERS[city]
@@ -270,7 +280,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(400, {"error": "The location coordinates were invalid. Try locating again or pick a city."})
                 return
             try:
-                snapshot = self.server.opensky.snapshot(city, center, int(radii[0]))
+                snapshot = self.server.opensky.snapshot(city, center, int(radii[0]), include_ground=ground == ["1"])
             except OpenSkyError as error:
                 self.send_json(error.status, {"error": str(error)})
             except (TimeoutError, URLError):

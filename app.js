@@ -6,6 +6,7 @@ const demoAircraft = [
   { id: 'demo-5', callsign: 'ORBT620', latOffset: 0.1602, lonOffset: 0.053, altitudeFeet: 17400, heading: 12 },
   { id: 'demo-6', callsign: 'AERO305', latOffset: 0.31, lonOffset: -0.25, altitudeFeet: 28500, heading: 185 },
   { id: 'demo-7', callsign: 'SKYL716', latOffset: -0.59, lonOffset: 0.38, altitudeFeet: 32000, heading: 335 },
+  { id: 'demo-8', callsign: 'RAMP218', latOffset: -0.07, lonOffset: -0.12, altitudeFeet: null, heading: 115, onGround: true },
 ];
 
 const newYorkPlaces = [
@@ -91,6 +92,7 @@ const refreshStatus = document.querySelector('#refresh-status');
 const locationStatus = document.querySelector('#location-status');
 const citySelect = document.querySelector('#location-select');
 const radiusSelect = document.querySelector('#radius-select');
+const hideGround = document.querySelector('#hide-ground');
 const mapRadius = document.querySelector('#map-radius');
 const deviceOption = new Option('My location', 'device');
 deviceOption.disabled = true;
@@ -406,7 +408,10 @@ function updateSelection(aircraft) {
     button.setAttribute('aria-pressed', String(button.dataset.aircraftId === aircraft?.id));
   }
   if (!aircraft) {
-    aircraftDetails.innerHTML = '<p class="empty-details">No aircraft from this snapshot are within the selected radius.</p>';
+    const message = hideGround.checked
+      ? 'No airborne aircraft from this snapshot are within the selected radius.'
+      : 'No aircraft from this snapshot are within the selected radius.';
+    aircraftDetails.innerHTML = `<p class="empty-details">${message}</p>`;
     markerDetails.replaceChildren();
     return;
   }
@@ -420,6 +425,12 @@ function updateSelection(aircraft) {
       <div><dt>${icon('direction')}Track</dt><dd></dd></div>
     </dl>`;
   aircraftDetails.querySelector('.detail-callsign').textContent = aircraft.callsign;
+  if (aircraft.onGround) {
+    const status = document.createElement('small');
+    status.className = 'ground-status';
+    status.textContent = 'On ground';
+    aircraftDetails.querySelector('.detail-callsign').after(status);
+  }
   const [altitudeValue, trackValue] = aircraftDetails.querySelectorAll('dd');
   altitudeValue.textContent = altitudeText(aircraft);
   trackValue.textContent = trackText;
@@ -429,7 +440,7 @@ function updateSelection(aircraft) {
     trackValue.append(label);
   }
   markerDetails.innerHTML = '<strong></strong><span>Altitude <b></b></span><span>Track <b></b></span>';
-  markerDetails.querySelector('strong').textContent = aircraft.callsign;
+  markerDetails.querySelector('strong').textContent = aircraft.onGround ? `${aircraft.callsign} · On ground` : aircraft.callsign;
   const [popupAltitude, popupTrack] = markerDetails.querySelectorAll('b');
   popupAltitude.textContent = altitudeText(aircraft);
   popupTrack.textContent = trackText;
@@ -480,7 +491,7 @@ function renderAircraft(aircraft, live) {
     button.style.setProperty('--track', `${track ?? 0}deg`);
     button.innerHTML = `<span class="list-icon">${glyph}</span><span class="aircraft-name"></span><span class="aircraft-altitude"></span>`;
     button.querySelector('.aircraft-name').textContent = flight.callsign;
-    button.querySelector('.aircraft-altitude').textContent = altitudeText(flight);
+    button.querySelector('.aircraft-altitude').textContent = flight.onGround ? 'On ground' : altitudeText(flight);
     button.addEventListener('click', () => selectAircraft(flight));
     row.append(button);
     aircraftList.append(row);
@@ -513,7 +524,10 @@ function renderCurrentAircraft() {
     lat: Math.max(-90, Math.min(90, activeLocation.lat + latOffset)),
     lon: wrapLongitude(activeLocation.lon + lonOffset),
   }));
-  renderAircraft(aircraft.filter((plane) => distanceFromLocation(plane) <= radiusKm), Boolean(lastSnapshot));
+  const visibleAircraft = aircraft.filter((plane) => (
+    (!hideGround.checked || !plane.onGround) && distanceFromLocation(plane) <= radiusKm
+  ));
+  renderAircraft(visibleAircraft, Boolean(lastSnapshot));
 }
 
 function snapshotStatus() {
@@ -535,7 +549,7 @@ async function refreshAircraft() {
   if (currentRequest || offline) return;
   const cityId = citySelect.value;
   const requestedRadius = radiusKm;
-  const params = new URLSearchParams({ city: cityId, radiusKm: requestedRadius });
+  const params = new URLSearchParams({ city: cityId, radiusKm: requestedRadius, includeGround: '1' });
   if (cityId === 'device') {
     params.set('lat', activeLocation.lat.toFixed(5));
     params.set('lon', activeLocation.lon.toFixed(5));
@@ -565,6 +579,9 @@ async function refreshAircraft() {
     if (currentRequest !== controller) return;
     if (payload.city !== cityId || payload.radiusKm !== requestedRadius) {
       throw new Error('Restart the local server with python3 server.py to use the selected radius.');
+    }
+    if (payload.includeGround !== true) {
+      throw new Error('Restart the local server with python3 server.py to use the ground aircraft filter.');
     }
     if (!lastSnapshot) resetMap();
     lastSnapshot = { capturedAt, radiusKm: requestedRadius, aircraft: payload.aircraft };
@@ -683,6 +700,7 @@ function useMyLocation() {
 
 citySelect.addEventListener('change', showCity);
 radiusSelect.addEventListener('change', changeRadius);
+hideGround.addEventListener('change', renderCurrentAircraft);
 locationButton.addEventListener('click', useMyLocation);
 refreshButton.addEventListener('click', refreshAircraft);
 demoButton.addEventListener('click', () => {
