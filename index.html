@@ -58,6 +58,22 @@
         <label class="check-control" for="hide-ground"><input id="hide-ground" type="checkbox" checked>Hide ground aircraft</label>
         <button id="use-demo" class="data-button" type="button" hidden>Use demo</button>
       </div>
+      <details id="custom-center" class="custom-center">
+        <summary>Custom coordinates</summary>
+        <form id="custom-center-form" class="custom-center-form" novalidate>
+          <div class="coordinate-field">
+            <label for="custom-latitude">Latitude</label>
+            <input id="custom-latitude" type="text" placeholder="40.7128" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="latitude-error">
+            <p id="latitude-error" class="coordinate-error" hidden>Enter a latitude from −90 to 90 in decimal degrees.</p>
+          </div>
+          <div class="coordinate-field">
+            <label for="custom-longitude">Longitude</label>
+            <input id="custom-longitude" type="text" placeholder="-74.0060" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="longitude-error">
+            <p id="longitude-error" class="coordinate-error" hidden>Enter a longitude from −180 to 180 in decimal degrees.</p>
+          </div>
+          <button class="data-button" type="submit">Set center</button>
+        </form>
+      </details>
       <p id="location-status" class="notice" role="status" aria-atomic="true"></p>
       <p id="live-update" class="notice" role="status" aria-atomic="true" hidden>
         Last successful update <time id="last-update-time"></time>

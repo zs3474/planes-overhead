@@ -17,6 +17,8 @@ Leave Terminal running and open [http://127.0.0.1:8000/](http://127.0.0.1:8000/)
 
 Click **Use my location** and allow location access in your browser. The map centers on your position, and the next **Refresh** searches a rounded area around it. If you decline, you can use **Location** to pick Boston, New York, or Chicago and refresh as usual. Choosing a city also lets you leave the current-location view at any time.
 
+Open **Custom coordinates** to enter decimal degrees and choose **Set center**. Latitude accepts −90 to 90 and longitude accepts −180 to 180. The next **Refresh** searches around the new center.
+
 ## Verify a live request
 
 1. Pick a **Location** and a **Radius** of **25 km**, **50 km**, or **100 km**. The dashed boundary is centered on your chosen location. Click **Refresh** to fetch live aircraft within that distance. A successful request switches the badge to **Live data**. **Last successful update** shows when the map received the data, and **OpenSky Network snapshot** shows when the provider recorded it. Both use the selected city’s time zone or your browser’s time zone for **My location**. **0 shown** means the current filters found no aircraft with positions in the selected area.

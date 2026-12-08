@@ -101,13 +101,23 @@ const snapshotTime = document.querySelector('#snapshot-time');
 const refreshStatus = document.querySelector('#refresh-status');
 const locationStatus = document.querySelector('#location-status');
 const citySelect = document.querySelector('#location-select');
+const customCenter = document.querySelector('#custom-center');
+const customCenterForm = document.querySelector('#custom-center-form');
+const coordinateFields = [
+  { input: document.querySelector('#custom-latitude'), error: document.querySelector('#latitude-error'), limit: 90 },
+  { input: document.querySelector('#custom-longitude'), error: document.querySelector('#longitude-error'), limit: 180 },
+];
 const radiusSelect = document.querySelector('#radius-select');
 const hideGround = document.querySelector('#hide-ground');
 const altitudeUnits = document.querySelector('#altitude-units');
 const altitudeMeters = document.querySelector('#altitude-meters');
 const mapRadius = document.querySelector('#map-radius');
-const deviceOption = new Option('My location', 'device');
-deviceOption.disabled = true;
+const coordinateOption = new Option('', 'coordinates');
+coordinateOption.disabled = true;
+const coordinateLocations = {
+  device: { name: 'My location', areaLabel: 'your location', pageTitle: 'Airspace near you', recenterName: 'my location' },
+  custom: { name: 'Custom center', areaLabel: 'the custom center', pageTitle: 'Custom airspace' },
+};
 const mapSource = document.querySelector('#map-source');
 const number = new Intl.NumberFormat('en-US');
 const distanceNumber = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -298,7 +308,7 @@ function drawRadar(center, scale) {
   ctx.strokeStyle = '#9be7d191';
   ctx.stroke();
 
-  if (citySelect.value === 'device') {
+  if (activeLocation.areaLabel) {
     ctx.beginPath();
     ctx.arc(center.x, center.y, 5, 0, 2 * Math.PI);
     ctx.fillStyle = '#83abff';
@@ -644,7 +654,7 @@ function changeRadius() {
 
 async function refreshAircraft() {
   if (currentRequest || offline) return;
-  const cityId = citySelect.value;
+  const cityId = activeLocation.areaLabel ? 'device' : citySelect.value;
   const requestedRadius = radiusKm;
   const params = new URLSearchParams({ city: cityId, radiusKm: requestedRadius, includeGround: '1' });
   if (cityId === 'device') {
@@ -655,7 +665,7 @@ async function refreshAircraft() {
   currentRequest = controller;
   refreshButton.disabled = true;
   demoButton.hidden = false;
-  const area = cityId === 'device' ? 'your location' : activeLocation.name;
+  const area = activeLocation.areaLabel ?? activeLocation.name;
   setNotice(refreshStatus, `Fetching aircraft within ${requestedRadius} km of ${area}…`);
   try {
     const response = await fetch(`/api/aircraft?${params}`, {
@@ -666,7 +676,7 @@ async function refreshAircraft() {
     }
     const payload = await response.json();
     if (response.status === 400 && cityId === 'device') {
-      throw new Error('Restart the local server with python3 server.py to refresh near your location.');
+      throw new Error('Restart the local server with python3 server.py to refresh around the selected coordinates.');
     }
     if (!response.ok) throw new Error(payload.error || 'Couldn’t load aircraft from OpenSky.');
     const capturedAt = new Date(payload.snapshotAt);
@@ -719,6 +729,8 @@ function showDemo() {
 }
 
 function showLocation(location, mapKey) {
+  locationRequest = null;
+  locationButton.disabled = false;
   activeLocation = location;
   longitudeFactor = Math.max(0.055, Math.cos(location.lat * Math.PI / 180));
   updateRadiusOutline();
@@ -730,28 +742,25 @@ function showLocation(location, mapKey) {
     ? 'https://www.census.gov/geographies/mapping-files/time-series/geo.html'
     : 'https://www.naturalearthdata.com/';
 
-  const device = citySelect.value === 'device';
   const mapName = location.mapName ?? location.name;
-  const pageTitle = device ? 'Airspace near you' : `${location.name} airspace`;
-  const centerLabel = device ? 'Recenter on my location' : `Recenter on ${mapName}`;
+  const pageTitle = location.pageTitle ?? `${location.name} airspace`;
+  const centerLabel = `Recenter on ${location.recenterName ?? location.areaLabel ?? mapName}`;
   document.title = `Planes Overhead | ${pageTitle}`;
   document.querySelector('#page-title').textContent = pageTitle;
-  document.querySelector('#map-city').textContent = device ? 'My location' : `${mapName}, ${location.state}`;
-  map.setAttribute('aria-label', device ? 'Interactive map centered on your location' : `Interactive map of ${mapName}`);
+  document.querySelector('#map-city').textContent = location.state ? `${mapName}, ${location.state}` : mapName;
+  map.setAttribute('aria-label', location.areaLabel ? `Interactive map centered on ${location.areaLabel}` : `Interactive map of ${mapName}`);
   recenter.setAttribute('aria-label', centerLabel);
   recenter.title = centerLabel;
   showDemo();
 }
 
 function showCity() {
-  locationRequest = null;
-  locationButton.disabled = false;
-  deviceOption.remove();
+  coordinateOption.remove();
   setNotice(locationStatus, '');
   showLocation(cities[citySelect.value], citySelect.value);
 }
 
-function showDeviceLocation({ latitude: lat, longitude }) {
+function showCoordinateCenter(mode, lat, longitude) {
   const lon = wrapLongitude(longitude);
   const mapKey = Object.keys(cities).find((key) => {
     const regional = cities[key];
@@ -760,10 +769,37 @@ function showDeviceLocation({ latitude: lat, longitude }) {
   const places = mapKey ? cities[mapKey].places : worldMap.places
     .filter(([, placeLat, placeLon]) => Math.abs(placeLat - lat) <= 1 && Math.abs(wrapLongitude(placeLon - lon)) <= 2)
     .map(([name, lat, lon, rank]) => ({ name, lat, lon, kind: rank <= 4 ? 'city' : 'place' }));
-  citySelect.add(deviceOption);
-  citySelect.value = 'device';
-  showLocation({ name: 'My location', lat, lon, places }, mapKey);
-  setNotice(locationStatus, 'Map centered on your location.');
+  const description = coordinateLocations[mode];
+  coordinateOption.textContent = description.name;
+  citySelect.add(coordinateOption);
+  citySelect.value = coordinateOption.value;
+  showLocation({ ...description, lat, lon, places }, mapKey);
+}
+
+function readCoordinate({ input, error, limit }) {
+  const text = input.value.trim().replace('−', '-');
+  const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
+  const value = decimal.test(text) ? Number(text) : NaN;
+  const valid = Number.isFinite(value) && Math.abs(value) <= limit;
+  input.setAttribute('aria-invalid', String(!valid));
+  error.hidden = valid;
+  return valid ? value : null;
+}
+
+function setCustomCenter(event) {
+  event.preventDefault();
+  const [lat, lon] = coordinateFields.map(readCoordinate);
+  if (lat === null || lon === null) {
+    coordinateFields[lat === null ? 0 : 1].input.focus();
+    return;
+  }
+
+  showCoordinateCenter('custom', lat, lon);
+  const latitude = formatCoordinate(activeLocation.lat, 'N', 'S');
+  const longitude = formatCoordinate(activeLocation.lon, 'E', 'W');
+  setNotice(locationStatus, `Custom center set to ${latitude}, ${longitude}.`);
+  customCenter.open = false;
+  customCenter.querySelector('summary').focus({ preventScroll: true });
 }
 
 function useMyLocation() {
@@ -795,7 +831,11 @@ function useMyLocation() {
 
   try {
     navigator.geolocation.getCurrentPosition(
-      ({ coords }) => { if (finish()) showDeviceLocation(coords); },
+      ({ coords }) => {
+        if (!finish()) return;
+        showCoordinateCenter('device', coords.latitude, coords.longitude);
+        setNotice(locationStatus, 'Map centered on your location.');
+      },
       onError,
       { timeout: 10000 },
     );
@@ -812,6 +852,12 @@ function arrangeAircraftPanel() {
 narrowLayout.addEventListener('change', arrangeAircraftPanel);
 arrangeAircraftPanel();
 citySelect.addEventListener('change', showCity);
+customCenterForm.addEventListener('submit', setCustomCenter);
+for (const field of coordinateFields) {
+  field.input.addEventListener('input', () => {
+    if (field.input.getAttribute('aria-invalid') === 'true') readCoordinate(field);
+  });
+}
 radiusSelect.addEventListener('change', changeRadius);
 hideGround.addEventListener('change', renderCurrentAircraft);
 altitudeUnits.addEventListener('change', updateAltitudeUnits);

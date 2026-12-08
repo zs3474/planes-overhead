@@ -15,7 +15,7 @@
 body { margin: 0; background: var(--background); color: var(--text); }
 button, a { -webkit-tap-highlight-color: transparent; }
 button { font: inherit; color: inherit; cursor: pointer; }
-button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible, .map:focus-visible {
+button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible, a:focus-visible, .map:focus-visible {
   outline: 2px solid var(--mint);
   outline-offset: 3px;
 }
@@ -114,6 +114,35 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .data-button:disabled { cursor: default; opacity: .62; }
 .refresh-button { min-width: 6.5rem; border-color: #478a7e; background: #1b403f; color: var(--mint); }
 .data-button .icon { width: 1rem; height: 1rem; }
+.custom-center { flex-basis: 100%; min-width: 0; }
+.custom-center summary { width: fit-content; padding-block: .35rem; color: var(--mint); font-size: .875rem; font-weight: 650; cursor: pointer; }
+.custom-center-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: start;
+  gap: .65rem;
+  width: min(100%, 35rem);
+  margin-top: .35rem;
+  padding: .75rem;
+  border: 1px solid var(--border);
+  border-radius: .7rem;
+  background: var(--surface);
+}
+.coordinate-field { display: grid; gap: .3rem; min-width: 0; color: var(--muted); font-size: .875rem; }
+.coordinate-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: .45rem .65rem;
+  border: 1px solid #3b4b5f;
+  border-radius: .6rem;
+  background: #192232;
+  color: var(--text);
+  font: 1rem var(--mono);
+}
+.coordinate-field input[aria-invalid="true"] { border-color: #d99e53; }
+.intro .coordinate-error { margin: 0; color: #ffcf87; font-size: .8125rem; }
+.custom-center-form .data-button { min-height: 2.75rem; margin-top: 1.35rem; }
 .intro .notice { flex-basis: 100%; margin: 0; font-size: .88rem; }
 .notice:empty { display: none; }
 .notice time { color: var(--text); font-variant-numeric: tabular-nums; }
@@ -306,6 +335,9 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
   .data-button, .check-control { min-width: 0; white-space: normal; }
   .data-button { padding-inline: .45rem; text-align: center; }
   .check-control input { flex: none; }
+  .custom-center summary { padding-block: .85rem; }
+  .custom-center-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .custom-center-form .data-button { grid-column: 1 / -1; margin-top: 0; }
   .workspace { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
   .map {
     height: clamp(16rem, 42vh, 24rem);
