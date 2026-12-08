@@ -1,6 +1,6 @@
 # Planes Overhead
 
-An interactive map of Boston, New York, and Chicago with an offline demo and on-demand aircraft snapshots from OpenSky Network.
+An interactive map of Boston, New York, Chicago, or your current location with an offline demo and on-demand aircraft snapshots from OpenSky Network.
 
 ## Run the live preview
 
@@ -11,7 +11,11 @@ cd ~/Desktop/Codex/VibeCoding
 python3 server.py
 ```
 
-Leave Terminal running and open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) in your browser. The map starts in New York in **Demo mode**. Stop the server with **Control-C** in Terminal when you’re done. If the server was already running before the city selector was added, stop it and run `python3 server.py` again before refreshing Boston or Chicago.
+Leave Terminal running and open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) in your browser. The map starts in New York in **Demo mode**. If you already had the server running before an update, press **Control-C**, run `python3 server.py` again, and reload the page.
+
+## Use your current location
+
+Click **Use my location** and allow location access in your browser. The map centers on your position, and the next **Refresh** searches a rounded area around it. If you decline, you can use **Location** to pick Boston, New York, or Chicago and refresh as usual. Choosing a city also lets you leave the current-location view at any time.
 
 ## Verify a live request
 
@@ -40,4 +44,4 @@ The secret prompt hides what you type and keeps the secret out of shell history.
 
 Drag the map to pan, use **+** or **−** to zoom, and click the crosshair to recenter on the selected city. With the map focused, the arrow keys pan and **+** or **−** zoom. Use **Tab** to reach a marker and **Enter** to select it.
 
-The offline basemap uses simplified 2024 county boundaries and primary roads from the U.S. Census Bureau. [Cartographic boundary files](https://www.census.gov/geographies/mapping-files/2024/geo/carto-boundary-file.html) · [TIGER/Line primary roads](https://www2.census.gov/geo/tiger/TIGER2024/PRIMARYROADS/)
+The regional basemaps use simplified 2024 county boundaries and primary roads from the U.S. Census Bureau. Locations outside these regions use Natural Earth’s world basemap. [Cartographic boundary files](https://www.census.gov/geographies/mapping-files/2024/geo/carto-boundary-file.html) · [TIGER/Line primary roads](https://www2.census.gov/geo/tiger/TIGER2024/PRIMARYROADS/) · [Natural Earth](https://www.naturalearthdata.com/)

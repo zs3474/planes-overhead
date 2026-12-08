@@ -46,10 +46,12 @@
             <option value="chicago">Chicago</option>
           </select>
         </label>
+        <button id="use-location" class="data-button" type="button"><svg class="icon" aria-hidden="true"><use href="#center-icon"/></svg>Use my location</button>
         <button id="use-demo" class="data-button" type="button" hidden>Use demo</button>
         <button id="refresh" class="data-button refresh-button" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#refresh-icon"/></svg>Refresh</button>
       </div>
-      <p id="refresh-status" class="refresh-status" role="status" aria-atomic="true"></p>
+      <p id="location-status" class="notice" role="status" aria-atomic="true"></p>
+      <p id="refresh-status" class="notice" role="status" aria-atomic="true"></p>
     </section>
 
     <div class="workspace">
@@ -76,7 +78,7 @@
           <span class="pointer-instructions">Drag to pan <span aria-hidden="true">·</span> Scroll to zoom</span>
           <span class="touch-instructions">Drag to pan <span aria-hidden="true">·</span> Use + / − to zoom</span>
           <span id="map-instructions" class="screen-reader-only">Use the arrow keys to pan, plus and minus to zoom, or Tab to reach aircraft and map controls.</span>
-          <a href="https://www.census.gov/geographies/mapping-files/time-series/geo.html" target="_blank" rel="noopener noreferrer">U.S. Census Bureau</a>
+          <a id="map-source" href="https://www.census.gov/geographies/mapping-files/time-series/geo.html" target="_blank" rel="noopener noreferrer">U.S. Census Bureau</a>
         </div>
       </section>
 

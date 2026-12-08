@@ -110,10 +110,10 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .data-button:hover:not(:disabled) { border-color: #85b6b1; }
 .data-button:disabled { cursor: default; opacity: .62; }
 .refresh-button { min-width: 6.5rem; border-color: #478a7e; background: #1b403f; color: var(--mint); }
-.refresh-button .icon { width: 1rem; height: 1rem; }
-.intro .refresh-status { flex-basis: 100%; margin: 0; font-size: .88rem; }
-.refresh-status:empty { display: none; }
-.intro .refresh-status.is-error { color: #ffcf87; }
+.data-button .icon { width: 1rem; height: 1rem; }
+.intro .notice { flex-basis: 100%; margin: 0; font-size: .88rem; }
+.notice:empty { display: none; }
+.intro .notice.is-error { color: #ffcf87; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 20.5rem); gap: 1.1rem; padding-bottom: 2rem; }
 .panel { min-width: 0; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: .8rem; min-height: 3.6rem; padding: .8rem 1.15rem; }

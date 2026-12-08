@@ -84,23 +84,30 @@ const zoomOut = document.querySelector('#zoom-out');
 const recenter = document.querySelector('#recenter');
 const refreshButton = document.querySelector('#refresh');
 const demoButton = document.querySelector('#use-demo');
+const locationButton = document.querySelector('#use-location');
 const refreshStatus = document.querySelector('#refresh-status');
+const locationStatus = document.querySelector('#location-status');
 const citySelect = document.querySelector('#location-select');
+const deviceOption = new Option('My location', 'device');
+deviceOption.disabled = true;
+const mapSource = document.querySelector('#map-source');
 const number = new Intl.NumberFormat('en-US');
 const cardinalDirections = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const milesPerLatitudeDegree = 69;
 const minZoom = 0.75;
 const maxZoom = 4;
 
-let city = cities[citySelect.value];
+if (!cities[citySelect.value]) citySelect.value = 'new-york';
+let activeLocation = cities[citySelect.value];
 let longitudeFactor;
 let landPaths;
 let roadPath;
-const view = { lat: city.lat, lon: city.lon, zoom: 1, width: 0, height: 0 };
+const view = { lat: activeLocation.lat, lon: activeLocation.lon, zoom: 1, width: 0, height: 0 };
 const offline = location.protocol === 'file:';
 let aircraftInView = [];
 let lastSnapshot = null;
 let currentRequest = null;
+let locationRequest = null;
 let selectedAircraft;
 let showMarkerDetails = false;
 let drag;
@@ -118,24 +125,43 @@ function pixelsPerDegree() {
   return Math.min(view.width / 0.68, view.height / 0.44) * view.zoom;
 }
 
+function wrapLongitude(lon) {
+  return (lon % 360 + 540) % 360 - 180;
+}
+
 function project(lat, lon) {
   const scale = pixelsPerDegree();
   return {
-    x: view.width / 2 + (lon - view.lon) * scale * longitudeFactor,
+    x: view.width / 2 + wrapLongitude(lon - view.lon) * scale * longitudeFactor,
     y: view.height / 2 - (lat - view.lat) * scale,
   };
 }
 
-function mapPath(lines, closed) {
+function mapPath(lines, closed, lonShift = 0) {
   const path = new Path2D();
   for (const [[firstLon, firstLat], ...points] of lines) {
-    path.moveTo((firstLon - city.lon) * longitudeFactor, city.lat - firstLat);
+    path.moveTo((firstLon + lonShift - activeLocation.lon) * longitudeFactor, activeLocation.lat - firstLat);
     for (const [lon, lat] of points) {
-      path.lineTo((lon - city.lon) * longitudeFactor, city.lat - lat);
+      path.lineTo((lon + lonShift - activeLocation.lon) * longitudeFactor, activeLocation.lat - lat);
     }
     if (closed) path.closePath();
   }
   return path;
+}
+
+function worldLandPaths() {
+  const { lat, lon } = activeLocation;
+  const width = 1.5 / longitudeFactor;
+  const paths = [];
+  for (const [[west, south, east, north], rings] of worldMap.land) {
+    if (south > lat + 1.5 || north < lat - 1.5) continue;
+    for (const shift of [-360, 0, 360]) {
+      if (west + shift <= lon + width && east + shift >= lon - width) {
+        paths.push(mapPath(rings, true, shift));
+      }
+    }
+  }
+  return paths;
 }
 
 function drawGeography(scale, center) {
@@ -193,13 +219,22 @@ function drawRadar(center, scale) {
   ctx.lineTo(center.x, center.y + 5);
   ctx.strokeStyle = '#9be7d191';
   ctx.stroke();
+
+  if (citySelect.value === 'device') {
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, 5, 0, 2 * Math.PI);
+    ctx.fillStyle = '#83abff';
+    ctx.strokeStyle = '#e3edff';
+    ctx.fill();
+    ctx.stroke();
+  }
 }
 
 function drawPlaces(markerPoints) {
   const occupied = markerPoints.map(({ x, y }) => [x - 25, y - 22, x + 25, y + 43]);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const place of city.places) {
+  for (const place of activeLocation.places) {
     const { x, y } = project(place.lat, place.lon);
     const { kind } = place;
     if (kind === 'airport') {
@@ -240,7 +275,7 @@ function drawMap() {
   nextFrame = null;
   if (!view.width || !view.height) return;
   const scale = pixelsPerDegree();
-  const center = project(city.lat, city.lon);
+  const center = project(activeLocation.lat, activeLocation.lon);
   ctx.fillStyle = '#132936';
   ctx.fillRect(0, 0, view.width, view.height);
   drawGeography(scale, center);
@@ -278,9 +313,12 @@ function requestDraw() {
 }
 
 function moveCenter(lat, lon) {
-  // Keep the view in the part of the region covered by the offline basemap.
-  view.lat = Math.max(city.lat - 0.34, Math.min(city.lat + 0.34, lat));
-  view.lon = Math.max(city.lon - 0.58, Math.min(city.lon + 0.58, lon));
+  // Keep the view within the region around the selected location.
+  const north = Math.min(90, activeLocation.lat + 0.34);
+  const south = Math.max(-90, activeLocation.lat - 0.34);
+  const offset = Math.max(-0.58, Math.min(0.58, wrapLongitude(lon - activeLocation.lon)));
+  view.lat = Math.max(south, Math.min(north, lat));
+  view.lon = wrapLongitude(activeLocation.lon + offset);
   requestDraw();
 }
 
@@ -390,20 +428,20 @@ function renderAircraft(aircraft, live) {
   requestDraw();
 }
 
-function setStatus(message, error = false) {
-  refreshStatus.textContent = message;
-  refreshStatus.classList.toggle('is-error', error);
+function setNotice(element, message, error = false) {
+  element.textContent = message;
+  element.classList.toggle('is-error', error);
 }
 
 function resetMap() {
   showMarkerDetails = false;
   view.zoom = 1;
-  moveCenter(city.lat, city.lon);
+  moveCenter(activeLocation.lat, activeLocation.lon);
 }
 
 function formatSnapshotTime(date) {
   return new Intl.DateTimeFormat('en-US', {
-    timeZone: city.timeZone, month: 'short', day: 'numeric',
+    timeZone: activeLocation.timeZone, month: 'short', day: 'numeric',
     hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short',
   }).format(date);
 }
@@ -411,19 +449,28 @@ function formatSnapshotTime(date) {
 async function refreshAircraft() {
   if (currentRequest || offline) return;
   const cityId = citySelect.value;
+  const params = new URLSearchParams({ city: cityId });
+  if (cityId === 'device') {
+    params.set('lat', activeLocation.lat.toFixed(2));
+    params.set('lon', activeLocation.lon.toFixed(2));
+  }
   const controller = new AbortController();
   currentRequest = controller;
   refreshButton.disabled = true;
   demoButton.hidden = false;
-  setStatus(`Fetching aircraft near ${city.name} from OpenSky Network…`);
+  const area = cityId === 'device' ? 'your location' : activeLocation.name;
+  setNotice(refreshStatus, `Fetching aircraft near ${area} from OpenSky Network…`);
   try {
-    const response = await fetch(`/api/aircraft?${new URLSearchParams({ city: cityId })}`, {
+    const response = await fetch(`/api/aircraft?${params}`, {
       cache: 'no-store', signal: controller.signal,
     });
     if (!response.headers.get('content-type')?.includes('application/json')) {
       throw new Error('Start the local server with python3 server.py to refresh live aircraft.');
     }
     const payload = await response.json();
+    if (response.status === 400 && cityId === 'device') {
+      throw new Error('Restart the local server with python3 server.py to refresh near your location.');
+    }
     if (!response.ok) throw new Error(payload.error || 'Couldn’t load aircraft from OpenSky.');
     const capturedAt = new Date(payload.snapshotAt);
     if (!Array.isArray(payload.aircraft) || Number.isNaN(capturedAt.valueOf()) || payload.source !== 'OpenSky Network') {
@@ -431,17 +478,17 @@ async function refreshAircraft() {
     }
     if (currentRequest !== controller) return;
     if ((payload.city ?? 'new-york') !== cityId) {
-      throw new Error('Restart the local server with python3 server.py to refresh this city.');
+      throw new Error('Restart the local server with python3 server.py to refresh this location.');
     }
     if (!lastSnapshot) resetMap();
     lastSnapshot = capturedAt;
     renderAircraft(payload.aircraft, true);
-    setStatus(`OpenSky Network snapshot · ${formatSnapshotTime(capturedAt)}`);
+    setNotice(refreshStatus, `OpenSky Network snapshot · ${formatSnapshotTime(capturedAt)}`);
   } catch (error) {
     if (currentRequest !== controller) return;
     const message = error instanceof TypeError ? 'Couldn’t reach the local server.' : error.message;
     const previous = lastSnapshot ? `Showing the snapshot from ${formatSnapshotTime(lastSnapshot)}.` : 'Still in Demo mode.';
-    setStatus(`${message} ${previous}`, true);
+    setNotice(refreshStatus, `${message} ${previous}`, true);
   } finally {
     if (currentRequest === controller) {
       currentRequest = null;
@@ -458,34 +505,102 @@ function showDemo() {
   resetMap();
   const samples = demoAircraft.map(({ latOffset, lonOffset, ...aircraft }) => ({
     ...aircraft,
-    lat: city.lat + latOffset,
-    lon: city.lon + lonOffset,
+    lat: Math.max(-90, Math.min(90, activeLocation.lat + latOffset)),
+    lon: wrapLongitude(activeLocation.lon + lonOffset),
   }));
   renderAircraft(samples, false);
-  setStatus(offline ? 'Start the local server to refresh live aircraft.' : '');
+  setNotice(refreshStatus, offline ? 'Start the local server to refresh live aircraft.' : '');
   refreshButton.disabled = offline;
   demoButton.hidden = true;
 }
 
-function showCity() {
-  city = cities[citySelect.value];
-  longitudeFactor = Math.cos(city.lat * Math.PI / 180);
-  const geography = cityMaps[citySelect.value];
-  landPaths = geography.land.map((rings) => mapPath(rings, true));
-  roadPath = mapPath(geography.roads, false);
+function showLocation(location, mapKey) {
+  activeLocation = location;
+  longitudeFactor = Math.max(0.055, Math.cos(location.lat * Math.PI / 180));
+  const geography = cityMaps[mapKey];
+  landPaths = geography ? geography.land.map((rings) => mapPath(rings, true)) : worldLandPaths();
+  roadPath = mapPath(geography?.roads ?? [], false);
+  mapSource.textContent = geography ? 'U.S. Census Bureau' : 'Natural Earth';
+  mapSource.href = geography
+    ? 'https://www.census.gov/geographies/mapping-files/time-series/geo.html'
+    : 'https://www.naturalearthdata.com/';
 
-  const mapName = city.mapName ?? city.name;
-  const pageTitle = `${city.name} airspace`;
+  const device = citySelect.value === 'device';
+  const mapName = location.mapName ?? location.name;
+  const pageTitle = device ? 'Airspace near you' : `${location.name} airspace`;
+  const centerLabel = device ? 'Recenter on my location' : `Recenter on ${mapName}`;
   document.title = `Planes Overhead | ${pageTitle}`;
   document.querySelector('#page-title').textContent = pageTitle;
-  document.querySelector('#map-city').textContent = `${mapName}, ${city.state}`;
-  map.setAttribute('aria-label', `Interactive map of ${mapName}`);
-  recenter.setAttribute('aria-label', `Recenter on ${mapName}`);
-  recenter.title = `Recenter on ${mapName}`;
+  document.querySelector('#map-city').textContent = device ? 'My location' : `${mapName}, ${location.state}`;
+  map.setAttribute('aria-label', device ? 'Interactive map centered on your location' : `Interactive map of ${mapName}`);
+  recenter.setAttribute('aria-label', centerLabel);
+  recenter.title = centerLabel;
   showDemo();
 }
 
+function showCity() {
+  locationRequest = null;
+  locationButton.disabled = false;
+  deviceOption.remove();
+  setNotice(locationStatus, '');
+  showLocation(cities[citySelect.value], citySelect.value);
+}
+
+function showDeviceLocation({ latitude: lat, longitude }) {
+  const lon = wrapLongitude(longitude);
+  const mapKey = Object.keys(cities).find((key) => {
+    const regional = cities[key];
+    return Math.abs(regional.lat - lat) <= 0.35 && Math.abs(wrapLongitude(regional.lon - lon)) <= 0.55;
+  });
+  const places = mapKey ? cities[mapKey].places : worldMap.places
+    .filter(([, placeLat, placeLon]) => Math.abs(placeLat - lat) <= 1 && Math.abs(wrapLongitude(placeLon - lon)) <= 2)
+    .map(([name, lat, lon, rank]) => ({ name, lat, lon, kind: rank <= 4 ? 'city' : 'place' }));
+  citySelect.add(deviceOption);
+  citySelect.value = 'device';
+  showLocation({ name: 'My location', lat, lon, places }, mapKey);
+  setNotice(locationStatus, 'Map centered on your location.');
+}
+
+function useMyLocation() {
+  if (locationRequest) return;
+  if (!window.isSecureContext || !navigator.geolocation) {
+    setNotice(locationStatus, 'Location is unavailable in this browser tab. You can still choose a city.', true);
+    return;
+  }
+  const request = {};
+  locationRequest = request;
+  locationButton.disabled = true;
+  setNotice(locationStatus, 'Finding your location…');
+
+  function finish() {
+    if (locationRequest !== request) return false;
+    locationRequest = null;
+    locationButton.disabled = false;
+    return true;
+  }
+
+  function onError({ code }) {
+    if (!finish()) return;
+    const messages = {
+      1: 'Location access was declined. You can still choose a city.',
+      3: 'Location lookup timed out. Try again or choose a city.',
+    };
+    setNotice(locationStatus, messages[code] ?? 'Couldn’t get your location. Try again or choose a city.', true);
+  }
+
+  try {
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => { if (finish()) showDeviceLocation(coords); },
+      onError,
+      { timeout: 10000 },
+    );
+  } catch {
+    onError({ code: 2 });
+  }
+}
+
 citySelect.addEventListener('change', showCity);
+locationButton.addEventListener('click', useMyLocation);
 refreshButton.addEventListener('click', refreshAircraft);
 demoButton.addEventListener('click', () => {
   showDemo();
