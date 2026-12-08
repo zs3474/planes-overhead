@@ -1,6 +1,6 @@
 # Planes Overhead
 
-An interactive map of New York City with an offline demo and on-demand aircraft snapshots from OpenSky Network.
+An interactive map of Boston, New York, and Chicago with an offline demo and on-demand aircraft snapshots from OpenSky Network.
 
 ## Run the live preview
 
@@ -11,13 +11,13 @@ cd ~/Desktop/Codex/VibeCoding
 python3 server.py
 ```
 
-Leave Terminal running and open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) in your browser. The map starts in **Demo mode**. Stop the server with **Control-C** in Terminal when you’re done.
+Leave Terminal running and open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) in your browser. The map starts in New York in **Demo mode**. Stop the server with **Control-C** in Terminal when you’re done. If the server was already running before the city selector was added, stop it and run `python3 server.py` again before refreshing Boston or Chicago.
 
 ## Verify a live request
 
-1. Click **Refresh**. A successful request switches the badge to **Live data** and shows the **OpenSky Network snapshot** time in New York time. If OpenSky reports zero airborne aircraft with positions in the area, the timestamp and **0 shown** still confirm a successful response.
+1. Pick a **Location**. The map centers on your city and shows its demo aircraft. Click **Refresh** to fetch live aircraft near that city. A successful request switches the badge to **Live data** and shows the **OpenSky Network snapshot** time in the selected city’s time zone. **0 shown** is a valid result when OpenSky reports no airborne aircraft with positions in the area.
 2. Click a plane. Its icon points in the direction of travel. **Track** shows OpenSky’s true track in degrees clockwise from true north. **Altitude** shows barometric altitude in feet. When OpenSky omits track, the map uses a crosshair and the detail says **Unavailable**.
-3. To check the request itself, open your browser’s developer tools, select **Network**, then click **Refresh** again. Select `aircraft` and verify `GET /api/aircraft` returned `200`, with `source` set to `OpenSky Network`, a `snapshotAt` timestamp, and an `aircraft` array in the response. OpenSky’s anonymous snapshots have 10-second resolution, so rapid refreshes can show the same timestamp.
+3. To check the request itself, open your browser’s developer tools, select **Network**, then click **Refresh** again. `GET /api/aircraft?city=chicago` is the request for Chicago. Check for `200`, `city` set to `chicago`, `source` set to `OpenSky Network`, and a `snapshotAt` timestamp in the response. The other city values are `boston` and `new-york`.
 4. Click **Use demo** to return to the five sample aircraft. **KITE508** points southeast at a track of **140°** and an altitude of **6,800 ft**.
 
 If a refresh fails, the page shows the error and keeps the previous view. You can also double-click `index.html` in Finder for an offline demo.
@@ -38,6 +38,6 @@ The secret prompt hides what you type and keeps the secret out of shell history.
 
 ## Map controls and sources
 
-Drag the map to pan, use **+** or **−** to zoom, and click the crosshair to recenter. With the map focused, the arrow keys pan and **+** or **−** zoom. Use **Tab** to reach a marker and **Enter** to select it.
+Drag the map to pan, use **+** or **−** to zoom, and click the crosshair to recenter on the selected city. With the map focused, the arrow keys pan and **+** or **−** zoom. Use **Tab** to reach a marker and **Enter** to select it.
 
 The offline basemap uses simplified 2024 county boundaries and primary roads from the U.S. Census Bureau. [Cartographic boundary files](https://www.census.gov/geographies/mapping-files/2024/geo/carto-boundary-file.html) · [TIGER/Line primary roads](https://www2.census.gov/geo/tiger/TIGER2024/PRIMARYROADS/)

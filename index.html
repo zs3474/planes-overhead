@@ -39,6 +39,13 @@
         <p>Select an aircraft to see its altitude and direction of travel.</p>
       </div>
       <div class="data-controls" role="group" aria-label="Aircraft data">
+        <label class="location-control" for="location-select">Location
+          <select id="location-select">
+            <option value="boston">Boston</option>
+            <option value="new-york" selected>New York</option>
+            <option value="chicago">Chicago</option>
+          </select>
+        </label>
         <button id="use-demo" class="data-button" type="button" hidden>Use demo</button>
         <button id="refresh" class="data-button refresh-button" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#refresh-icon"/></svg>Refresh</button>
       </div>
@@ -48,7 +55,7 @@
     <div class="workspace">
       <section class="panel map-panel" aria-labelledby="map-title">
         <div class="panel-heading">
-          <h2 id="map-title"><svg class="icon" aria-hidden="true"><use href="#pin-icon"/></svg>New York City, NY</h2>
+          <h2 id="map-title"><svg class="icon" aria-hidden="true"><use href="#pin-icon"/></svg><span id="map-city">New York City, NY</span></h2>
           <span id="map-coordinates" class="coordinates" aria-hidden="true">40.713° N &nbsp; 74.006° W</span>
         </div>
         <div id="map" class="map" role="region" aria-label="Interactive map of New York City" aria-describedby="map-instructions" tabindex="0">

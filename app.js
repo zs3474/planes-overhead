@@ -1,13 +1,12 @@
-const newYork = { lat: 40.7128, lon: -74.006 };
 const demoAircraft = [
-  { id: 'demo-1', callsign: 'NOVA241', lat: 40.813, lon: -74.157, altitudeFeet: 12400, heading: 65 },
-  { id: 'demo-2', callsign: 'KITE508', lat: 40.769, lon: -73.847, altitudeFeet: 6800, heading: 140 },
-  { id: 'demo-3', callsign: 'WAVE316', lat: 40.601, lon: -74.175, altitudeFeet: 21500, heading: 308 },
-  { id: 'demo-4', callsign: 'LUMA082', lat: 40.611, lon: -73.840, altitudeFeet: 3250, heading: 225 },
-  { id: 'demo-5', callsign: 'ORBT620', lat: 40.873, lon: -73.953, altitudeFeet: 17400, heading: 12 },
+  { id: 'demo-1', callsign: 'NOVA241', latOffset: 0.1002, lonOffset: -0.151, altitudeFeet: 12400, heading: 65 },
+  { id: 'demo-2', callsign: 'KITE508', latOffset: 0.0562, lonOffset: 0.159, altitudeFeet: 6800, heading: 140 },
+  { id: 'demo-3', callsign: 'WAVE316', latOffset: -0.1118, lonOffset: -0.169, altitudeFeet: 21500, heading: 308 },
+  { id: 'demo-4', callsign: 'LUMA082', latOffset: -0.1018, lonOffset: 0.166, altitudeFeet: 3250, heading: 225 },
+  { id: 'demo-5', callsign: 'ORBT620', latOffset: 0.1602, lonOffset: 0.053, altitudeFeet: 17400, heading: 12 },
 ];
 
-const places = [
+const newYorkPlaces = [
   { name: 'Manhattan', lat: 40.765, lon: -73.984, kind: 'city' },
   { name: 'Brooklyn', lat: 40.650, lon: -73.958, kind: 'city' },
   { name: 'Queens', lat: 40.713, lon: -73.826, kind: 'city' },
@@ -29,6 +28,47 @@ const places = [
   { name: 'JFK', lat: 40.642, lon: -73.779, kind: 'airport' },
 ];
 
+const cities = {
+  boston: {
+    name: 'Boston', state: 'MA', lat: 42.3601, lon: -71.0589, timeZone: 'America/New_York',
+    places: [
+      { name: 'Boston', lat: 42.341, lon: -71.075, kind: 'city' },
+      { name: 'Cambridge', lat: 42.376, lon: -71.128, kind: 'city' },
+      { name: 'Somerville', lat: 42.397, lon: -71.102, kind: 'place' },
+      { name: 'Revere', lat: 42.423, lon: -71.002, kind: 'place' },
+      { name: 'Brookline', lat: 42.324, lon: -71.137, kind: 'place' },
+      { name: 'Newton', lat: 42.334, lon: -71.209, kind: 'place' },
+      { name: 'Quincy', lat: 42.252, lon: -71.002, kind: 'place' },
+      { name: 'Lynn', lat: 42.474, lon: -70.955, kind: 'place' },
+      { name: 'Medford', lat: 42.418, lon: -71.106, kind: 'place' },
+      { name: 'Boston Harbor', lat: 42.329, lon: -70.970, kind: 'water' },
+      { name: 'Massachusetts Bay', lat: 42.379, lon: -70.764, kind: 'water' },
+      { name: 'BOS', lat: 42.366, lon: -71.009, kind: 'airport' },
+    ],
+  },
+  'new-york': {
+    name: 'New York', mapName: 'New York City', state: 'NY', lat: 40.7128, lon: -74.006,
+    timeZone: 'America/New_York', places: newYorkPlaces,
+  },
+  chicago: {
+    name: 'Chicago', state: 'IL', lat: 41.8781, lon: -87.6298, timeZone: 'America/Chicago',
+    places: [
+      { name: 'Chicago', lat: 41.859, lon: -87.635, kind: 'city' },
+      { name: 'Oak Park', lat: 41.888, lon: -87.793, kind: 'place' },
+      { name: 'Cicero', lat: 41.845, lon: -87.755, kind: 'place' },
+      { name: 'Evanston', lat: 42.046, lon: -87.687, kind: 'place' },
+      { name: 'Skokie', lat: 42.033, lon: -87.753, kind: 'place' },
+      { name: 'Des Plaines', lat: 42.032, lon: -87.898, kind: 'place' },
+      { name: 'Hyde Park', lat: 41.795, lon: -87.597, kind: 'place' },
+      { name: 'Oak Lawn', lat: 41.718, lon: -87.744, kind: 'place' },
+      { name: 'Hammond', lat: 41.613, lon: -87.497, kind: 'place' },
+      { name: 'Lake Michigan', lat: 41.937, lon: -87.455, kind: 'water' },
+      { name: 'ORD', lat: 41.974, lon: -87.907, kind: 'airport' },
+      { name: 'MDW', lat: 41.786, lon: -87.752, kind: 'airport' },
+    ],
+  },
+};
+
 const map = document.querySelector('#map');
 const canvas = document.querySelector('#basemap');
 const ctx = canvas.getContext('2d');
@@ -45,18 +85,18 @@ const recenter = document.querySelector('#recenter');
 const refreshButton = document.querySelector('#refresh');
 const demoButton = document.querySelector('#use-demo');
 const refreshStatus = document.querySelector('#refresh-status');
+const citySelect = document.querySelector('#location-select');
 const number = new Intl.NumberFormat('en-US');
-const snapshotTime = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'America/New_York', month: 'short', day: 'numeric',
-  hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short',
-});
 const cardinalDirections = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-const longitudeFactor = Math.cos(newYork.lat * Math.PI / 180);
 const milesPerLatitudeDegree = 69;
 const minZoom = 0.75;
 const maxZoom = 4;
 
-const view = { ...newYork, zoom: 1, width: 0, height: 0 };
+let city = cities[citySelect.value];
+let longitudeFactor;
+let landPaths;
+let roadPath;
+const view = { lat: city.lat, lon: city.lon, zoom: 1, width: 0, height: 0 };
 const offline = location.protocol === 'file:';
 let aircraftInView = [];
 let lastSnapshot = null;
@@ -89,17 +129,14 @@ function project(lat, lon) {
 function mapPath(lines, closed) {
   const path = new Path2D();
   for (const [[firstLon, firstLat], ...points] of lines) {
-    path.moveTo((firstLon - newYork.lon) * longitudeFactor, newYork.lat - firstLat);
+    path.moveTo((firstLon - city.lon) * longitudeFactor, city.lat - firstLat);
     for (const [lon, lat] of points) {
-      path.lineTo((lon - newYork.lon) * longitudeFactor, newYork.lat - lat);
+      path.lineTo((lon - city.lon) * longitudeFactor, city.lat - lat);
     }
     if (closed) path.closePath();
   }
   return path;
 }
-
-const landPaths = mapData.land.map((rings) => mapPath(rings, true));
-const roadPath = mapPath(mapData.roads, false);
 
 function drawGeography(scale, center) {
   ctx.save();
@@ -162,7 +199,7 @@ function drawPlaces(markerPoints) {
   const occupied = markerPoints.map(({ x, y }) => [x - 25, y - 22, x + 25, y + 43]);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const place of places) {
+  for (const place of city.places) {
     const { x, y } = project(place.lat, place.lon);
     const { kind } = place;
     if (kind === 'airport') {
@@ -203,7 +240,7 @@ function drawMap() {
   nextFrame = null;
   if (!view.width || !view.height) return;
   const scale = pixelsPerDegree();
-  const center = project(newYork.lat, newYork.lon);
+  const center = project(city.lat, city.lon);
   ctx.fillStyle = '#132936';
   ctx.fillRect(0, 0, view.width, view.height);
   drawGeography(scale, center);
@@ -242,8 +279,8 @@ function requestDraw() {
 
 function moveCenter(lat, lon) {
   // Keep the view in the part of the region covered by the offline basemap.
-  view.lat = Math.max(40.39, Math.min(41.07, lat));
-  view.lon = Math.max(-74.59, Math.min(-73.42, lon));
+  view.lat = Math.max(city.lat - 0.34, Math.min(city.lat + 0.34, lat));
+  view.lon = Math.max(city.lon - 0.58, Math.min(city.lon + 0.58, lon));
   requestDraw();
 }
 
@@ -361,18 +398,28 @@ function setStatus(message, error = false) {
 function resetMap() {
   showMarkerDetails = false;
   view.zoom = 1;
-  moveCenter(newYork.lat, newYork.lon);
+  moveCenter(city.lat, city.lon);
+}
+
+function formatSnapshotTime(date) {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: city.timeZone, month: 'short', day: 'numeric',
+    hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short',
+  }).format(date);
 }
 
 async function refreshAircraft() {
   if (currentRequest || offline) return;
+  const cityId = citySelect.value;
   const controller = new AbortController();
   currentRequest = controller;
   refreshButton.disabled = true;
   demoButton.hidden = false;
-  setStatus('Fetching aircraft from OpenSky Network…');
+  setStatus(`Fetching aircraft near ${city.name} from OpenSky Network…`);
   try {
-    const response = await fetch('/api/aircraft', { cache: 'no-store', signal: controller.signal });
+    const response = await fetch(`/api/aircraft?${new URLSearchParams({ city: cityId })}`, {
+      cache: 'no-store', signal: controller.signal,
+    });
     if (!response.headers.get('content-type')?.includes('application/json')) {
       throw new Error('Start the local server with python3 server.py to refresh live aircraft.');
     }
@@ -383,14 +430,17 @@ async function refreshAircraft() {
       throw new Error('The local server returned an unreadable aircraft snapshot.');
     }
     if (currentRequest !== controller) return;
+    if ((payload.city ?? 'new-york') !== cityId) {
+      throw new Error('Restart the local server with python3 server.py to refresh this city.');
+    }
     if (!lastSnapshot) resetMap();
     lastSnapshot = capturedAt;
     renderAircraft(payload.aircraft, true);
-    setStatus(`OpenSky Network snapshot · ${snapshotTime.format(capturedAt)}`);
+    setStatus(`OpenSky Network snapshot · ${formatSnapshotTime(capturedAt)}`);
   } catch (error) {
     if (currentRequest !== controller) return;
     const message = error instanceof TypeError ? 'Couldn’t reach the local server.' : error.message;
-    const previous = lastSnapshot ? `Showing the snapshot from ${snapshotTime.format(lastSnapshot)}.` : 'Still in Demo mode.';
+    const previous = lastSnapshot ? `Showing the snapshot from ${formatSnapshotTime(lastSnapshot)}.` : 'Still in Demo mode.';
     setStatus(`${message} ${previous}`, true);
   } finally {
     if (currentRequest === controller) {
@@ -401,21 +451,47 @@ async function refreshAircraft() {
   }
 }
 
-refreshButton.addEventListener('click', refreshAircraft);
-demoButton.addEventListener('click', () => {
+function showDemo() {
   currentRequest?.abort();
   currentRequest = null;
   lastSnapshot = null;
   resetMap();
-  renderAircraft(demoAircraft, false);
-  setStatus('');
-  refreshButton.disabled = false;
-  refreshButton.focus();
+  const samples = demoAircraft.map(({ latOffset, lonOffset, ...aircraft }) => ({
+    ...aircraft,
+    lat: city.lat + latOffset,
+    lon: city.lon + lonOffset,
+  }));
+  renderAircraft(samples, false);
+  setStatus(offline ? 'Start the local server to refresh live aircraft.' : '');
+  refreshButton.disabled = offline;
   demoButton.hidden = true;
+}
+
+function showCity() {
+  city = cities[citySelect.value];
+  longitudeFactor = Math.cos(city.lat * Math.PI / 180);
+  const geography = cityMaps[citySelect.value];
+  landPaths = geography.land.map((rings) => mapPath(rings, true));
+  roadPath = mapPath(geography.roads, false);
+
+  const mapName = city.mapName ?? city.name;
+  const pageTitle = `${city.name} airspace`;
+  document.title = `Planes Overhead | ${pageTitle}`;
+  document.querySelector('#page-title').textContent = pageTitle;
+  document.querySelector('#map-city').textContent = `${mapName}, ${city.state}`;
+  map.setAttribute('aria-label', `Interactive map of ${mapName}`);
+  recenter.setAttribute('aria-label', `Recenter on ${mapName}`);
+  recenter.title = `Recenter on ${mapName}`;
+  showDemo();
+}
+
+citySelect.addEventListener('change', showCity);
+refreshButton.addEventListener('click', refreshAircraft);
+demoButton.addEventListener('click', () => {
+  showDemo();
+  refreshButton.focus();
 });
-renderAircraft(demoAircraft, false);
-refreshButton.disabled = offline;
-if (offline) setStatus('Start the local server to refresh live aircraft.');
+showCity();
 
 new ResizeObserver(() => {
   const ratio = window.devicePixelRatio || 1;

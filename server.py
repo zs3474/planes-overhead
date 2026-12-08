@@ -1,4 +1,4 @@
-"""Run the local Planes Overhead site and fetch NYC aircraft from OpenSky."""
+"""Run the local Planes Overhead site and fetch nearby aircraft from OpenSky."""
 
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -10,7 +10,7 @@ import re
 from threading import Lock
 from time import monotonic
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 
@@ -22,8 +22,12 @@ PUBLIC_FILES = {
     "/map-data.js": ("map-data.js", "text/javascript"),
     "/app.js": ("app.js", "text/javascript"),
 }
-BOUNDS = {"lamin": 40.51, "lamax": 40.91, "lomin": -74.31, "lomax": -73.70}
-STATES_URL = "https://opensky-network.org/api/states/all?" + urlencode(BOUNDS)
+CITY_BOUNDS = {
+    "boston": {"lamin": 42.16, "lamax": 42.56, "lomin": -71.36, "lomax": -70.76},
+    "new-york": {"lamin": 40.51, "lamax": 40.91, "lomin": -74.31, "lomax": -73.70},
+    "chicago": {"lamin": 41.68, "lamax": 42.08, "lomin": -87.93, "lomax": -87.33},
+}
+STATES_URL = "https://opensky-network.org/api/states/all"
 TOKEN_URL = (
     "https://auth.opensky-network.org/auth/realms/opensky-network"
     "/protocol/openid-connect/token"
@@ -53,7 +57,7 @@ def finite_number(value):
     return type(value) in (int, float) and math.isfinite(value)
 
 
-def aircraft_snapshot(payload):
+def aircraft_snapshot(payload, city):
     timestamp = payload.get("time") if isinstance(payload, dict) else None
     if not finite_number(timestamp) or "states" not in payload:
         raise ValueError("Missing OpenSky snapshot fields")
@@ -62,6 +66,7 @@ def aircraft_snapshot(payload):
     if states is not None and not isinstance(states, list):
         raise ValueError("Invalid OpenSky state list")
 
+    bounds = CITY_BOUNDS[city]
     aircraft = []
     for state in states or []:
         if not isinstance(state, list) or len(state) < 11:
@@ -69,7 +74,7 @@ def aircraft_snapshot(payload):
         icao24, callsign, _, _, _, lon, lat, baro_altitude, on_ground, _, true_track = state[:11]
         if on_ground or not (finite_number(lat) and finite_number(lon)):
             continue
-        if not (BOUNDS["lamin"] <= lat <= BOUNDS["lamax"] and BOUNDS["lomin"] <= lon <= BOUNDS["lomax"]):
+        if not (bounds["lamin"] <= lat <= bounds["lamax"] and bounds["lomin"] <= lon <= bounds["lomax"]):
             continue
         if not isinstance(icao24, str) or not re.fullmatch(r"[a-fA-F0-9]{6}", icao24):
             continue
@@ -84,7 +89,7 @@ def aircraft_snapshot(payload):
             "heading": true_track % 360 if finite_number(true_track) else None,
         })
     aircraft.sort(key=lambda plane: (plane["callsign"], plane["id"]))
-    return {"source": "OpenSky Network", "snapshotAt": snapshot_at, "aircraft": aircraft}
+    return {"source": "OpenSky Network", "city": city, "snapshotAt": snapshot_at, "aircraft": aircraft}
 
 
 def upstream_error(error, *, token_request=False):
@@ -128,27 +133,27 @@ class OpenSkyClient:
             self.token_expires_at = monotonic() + max(0, lifetime - 30 if finite_number(lifetime) else 0)
             return token
 
-    def fetch_states(self, token):
+    def fetch_states(self, city, token):
         headers = {"Cache-Control": "no-cache"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
-        return request_json(STATES_URL, headers=headers)
+        return request_json(f"{STATES_URL}?{urlencode(CITY_BOUNDS[city])}", headers=headers)
 
-    def snapshot(self):
+    def snapshot(self, city):
         if bool(self.client_id) != bool(self.client_secret):
             raise OpenSkyError(503, "Set both OpenSky API client variables on the server, or leave both unset.")
         token = self.access_token() if self.client_id else None
         try:
             try:
-                payload = self.fetch_states(token)
+                payload = self.fetch_states(city, token)
             except HTTPError as error:
                 if error.code != 401 or not token:
                     raise
                 error.close()
-                payload = self.fetch_states(self.access_token(rejected_token=token))
+                payload = self.fetch_states(city, self.access_token(rejected_token=token))
         except HTTPError as error:
             raise upstream_error(error) from None
-        return aircraft_snapshot(payload)
+        return aircraft_snapshot(payload, city)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -177,15 +182,19 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
 
     def do_GET(self):
-        path = urlsplit(self.path).path
-        if path in PUBLIC_FILES:
-            self.serve_page(path)
-        elif path == "/api/aircraft":
+        url = urlsplit(self.path)
+        if url.path in PUBLIC_FILES:
+            self.serve_page(url.path)
+        elif url.path == "/api/aircraft":
             if self.headers.get("Sec-Fetch-Site") == "cross-site":
                 self.send_json(403, {"error": "Open the local Planes Overhead page to refresh."})
                 return
+            cities = parse_qs(url.query, keep_blank_values=True).get("city", ["new-york"])
+            if len(cities) != 1 or cities[0] not in CITY_BOUNDS:
+                self.send_json(400, {"error": "Choose Boston, New York, or Chicago."})
+                return
             try:
-                snapshot = self.server.opensky.snapshot()
+                snapshot = self.server.opensky.snapshot(cities[0])
             except OpenSkyError as error:
                 self.send_json(error.status, {"error": str(error)})
             except (TimeoutError, URLError):
