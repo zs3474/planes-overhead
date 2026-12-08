@@ -56,6 +56,7 @@
         <button id="use-location" class="data-button" type="button"><svg class="icon" aria-hidden="true"><use href="#center-icon"/></svg>Use my location</button>
         <button id="refresh" class="data-button refresh-button" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#refresh-icon"/></svg>Refresh</button>
         <label class="check-control" for="hide-ground"><input id="hide-ground" type="checkbox" checked>Hide ground aircraft</label>
+        <button id="replay-mode" class="data-button" type="button" aria-pressed="false" aria-controls="replay-controls">Replay demo</button>
         <button id="use-demo" class="data-button" type="button" hidden>Use demo</button>
       </div>
       <details id="custom-center" class="custom-center">
@@ -91,6 +92,12 @@
             <span id="map-radius" class="radius-caption">25 km radius</span>
             <span id="map-coordinates" class="coordinates" aria-hidden="true">40.713° N &nbsp; 74.006° W</span>
           </div>
+        </div>
+        <div id="replay-controls" class="replay-controls" role="group" aria-label="Replay controls" hidden>
+          <button id="replay-playback" class="data-button" type="button">Play</button>
+          <label for="replay-time" class="screen-reader-only">Replay time</label>
+          <input id="replay-time" type="range" min="0" max="600" step="1" value="0" aria-valuetext="0:00 of 10:00">
+          <span class="replay-timing"><span id="replay-elapsed">0:00</span> / 10:00 <span class="replay-speed" aria-label="10 times speed">10×</span></span>
         </div>
         <div class="map-frame">
           <div id="map" class="map" role="region" aria-label="Interactive map of New York City" aria-describedby="map-radius map-instructions" tabindex="0">

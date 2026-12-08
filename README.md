@@ -34,6 +34,12 @@ If the page asks for an updated server, stop the running process with **Control-
 
 If a refresh fails after live data loaded, the badge changes to **Older live data**. The map keeps the last successful snapshot and its timestamps until a refresh succeeds or you change locations or choose **Use demo**. If the first refresh fails, the page stays in Demo mode. You can also double-click `index.html` in Finder for an offline demo.
 
+## Replay fictional flights
+
+Select **Replay demo** to see 10 minutes of fictional flights around the selected location. Use **Play** and **Pause** to run the clock at 10× speed or drag **Replay time** to pause and jump to any second. Focus the slider and use the arrow keys to move one second at a time. Select a plane to see its altitude and track at that moment.
+
+Select **Replay demo** again to return to Demo mode or your previous live snapshot. Select **Refresh** to request live aircraft. The replay also works offline.
+
 ## Optional OpenSky API client
 
 Anonymous requests work without setup and have a smaller daily quota. To authenticate, sign in to OpenSky and create an API client from your account page. In the Mac’s default `zsh` Terminal, stop the running server and use these prompts to set credentials for the next server process.
