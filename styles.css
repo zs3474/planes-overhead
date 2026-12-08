@@ -250,7 +250,9 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .aircraft-row[aria-pressed="true"] .list-icon { background: #24524f; color: var(--mint); }
 .aircraft-name { flex: 1; font: 650 .87rem var(--mono); letter-spacing: .012em; }
 .aircraft-row[aria-pressed="true"] .aircraft-name { color: var(--mint); }
-.aircraft-altitude { color: #bcc8d7; font: .78rem var(--mono); white-space: nowrap; }
+.aircraft-readings { display: grid; justify-items: end; gap: .15rem; white-space: nowrap; }
+.aircraft-distance { color: var(--text); font: 600 .82rem var(--mono); }
+.aircraft-altitude { color: #bcc8d7; font: .75rem var(--mono); }
 .flight-details { border-top: 1px solid var(--border); padding: 1rem .95rem .95rem; }
 .details-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .flight-details h3 { color: #b8c6d7; font-size: .875rem; font-weight: 620; }

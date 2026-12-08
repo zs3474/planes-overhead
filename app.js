@@ -105,6 +105,7 @@ const deviceOption = new Option('My location', 'device');
 deviceOption.disabled = true;
 const mapSource = document.querySelector('#map-source');
 const number = new Intl.NumberFormat('en-US');
+const distanceNumber = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const cardinalDirections = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const earthRadiusKm = 6371.0088;
 const radians = Math.PI / 180;
@@ -457,8 +458,8 @@ function updateSelection(aircraft) {
   popupTrack.textContent = trackText;
 }
 
-function selectAircraft(aircraft, revealOnMap = false) {
-  showMarkerDetails = revealOnMap;
+function selectAircraft(aircraft) {
+  showMarkerDetails = true;
   if (selectedAircraft !== aircraft) updateSelection(aircraft);
   const { x, y } = project(aircraft.lat, aircraft.lon);
   if (view.width && (x < 42 || x > view.width - 48 || y < 42 || y > view.height - 60)) {
@@ -476,7 +477,7 @@ function renderAircraft(aircraft, live) {
   markerLayer.classList.toggle('is-live', live);
   document.querySelector('#aircraft-title').textContent = live ? 'Nearby aircraft' : 'Demo aircraft';
   document.querySelector('#aircraft-count').textContent = `${aircraft.length} shown`;
-  aircraftList.setAttribute('aria-label', live ? 'Nearby aircraft' : 'Fictional aircraft');
+  aircraftList.setAttribute('aria-label', live ? 'Nearby aircraft, nearest first' : 'Fictional aircraft, nearest first');
 
   for (const flight of aircraft) {
     const track = flight.heading;
@@ -489,7 +490,7 @@ function renderAircraft(aircraft, live) {
     marker.style.setProperty('--track', `${track ?? 0}deg`);
     marker.innerHTML = `<span class="marker-disc">${glyph}</span><span class="marker-label" aria-hidden="true"></span>`;
     marker.querySelector('.marker-label').textContent = flight.callsign;
-    marker.addEventListener('click', () => selectAircraft(flight, true));
+    marker.addEventListener('click', () => selectAircraft(flight));
     markerLayer.append(marker);
 
     const row = document.createElement('li');
@@ -498,8 +499,15 @@ function renderAircraft(aircraft, live) {
     button.className = 'aircraft-row';
     button.dataset.aircraftId = flight.id;
     button.style.setProperty('--track', `${track ?? 0}deg`);
-    button.innerHTML = `<span class="list-icon">${glyph}</span><span class="aircraft-name"></span><span class="aircraft-altitude"></span>`;
+    button.innerHTML = `
+      <span class="list-icon">${glyph}</span>
+      <span class="aircraft-name"></span>
+      <span class="aircraft-readings">
+        <span class="aircraft-distance"></span>
+        <span class="aircraft-altitude"></span>
+      </span>`;
     button.querySelector('.aircraft-name').textContent = flight.callsign;
+    button.querySelector('.aircraft-distance').textContent = `${distanceNumber.format(flight.distanceKm)} km`;
     button.querySelector('.aircraft-altitude').textContent = flight.onGround ? 'On ground' : altitudeText(flight);
     button.addEventListener('click', () => selectAircraft(flight));
     row.append(button);
@@ -533,9 +541,11 @@ function renderCurrentAircraft() {
     lat: Math.max(-90, Math.min(90, activeLocation.lat + latOffset)),
     lon: wrapLongitude(activeLocation.lon + lonOffset),
   }));
-  const visibleAircraft = aircraft.filter((plane) => (
-    (!hideGround.checked || !plane.onGround) && distanceFromLocation(plane) <= radiusKm
-  ));
+  const visibleAircraft = aircraft
+    .filter((plane) => !hideGround.checked || !plane.onGround)
+    .map((plane) => ({ ...plane, distanceKm: distanceFromLocation(plane) }))
+    .filter((plane) => plane.distanceKm <= radiusKm)
+    .sort((a, b) => a.distanceKm - b.distanceKm || a.callsign.localeCompare(b.callsign));
   renderAircraft(visibleAircraft, Boolean(lastSnapshot));
 }
 
