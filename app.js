@@ -88,6 +88,11 @@ const recenter = document.querySelector('#recenter');
 const refreshButton = document.querySelector('#refresh');
 const demoButton = document.querySelector('#use-demo');
 const locationButton = document.querySelector('#use-location');
+const modeBadge = document.querySelector('#mode-badge');
+const modeLabel = document.querySelector('#mode-label');
+const liveUpdate = document.querySelector('#live-update');
+const lastUpdateTime = document.querySelector('#last-update-time');
+const snapshotTime = document.querySelector('#snapshot-time');
 const refreshStatus = document.querySelector('#refresh-status');
 const locationStatus = document.querySelector('#location-status');
 const citySelect = document.querySelector('#location-select');
@@ -119,6 +124,7 @@ const view = { lat: activeLocation.lat, lon: activeLocation.lon, zoom: 1, width:
 const offline = location.protocol === 'file:';
 let aircraftInView = [];
 let lastSnapshot = null;
+let refreshFailure = '';
 let currentRequest = null;
 let locationRequest = null;
 let selectedAircraft;
@@ -468,8 +474,6 @@ function renderAircraft(aircraft, live) {
   markerLayer.replaceChildren();
   aircraftList.replaceChildren();
   markerLayer.classList.toggle('is-live', live);
-  document.querySelector('#mode-badge').classList.toggle('is-live', live);
-  document.querySelector('#mode-label').textContent = live ? 'Live data' : 'Demo mode';
   document.querySelector('#aircraft-title').textContent = live ? 'Nearby aircraft' : 'Demo aircraft';
   document.querySelector('#aircraft-count').textContent = `${aircraft.length} shown`;
   aircraftList.setAttribute('aria-label', live ? 'Nearby aircraft' : 'Fictional aircraft');
@@ -544,11 +548,31 @@ function updateAltitudeUnits() {
   requestDraw();
 }
 
-function snapshotStatus() {
-  const status = `OpenSky Network snapshot · ${formatSnapshotTime(lastSnapshot.capturedAt)}`;
-  return lastSnapshot.radiusKm < radiusKm
-    ? `${status} · ${lastSnapshot.radiusKm} km loaded. Click Refresh for ${radiusKm} km.`
-    : status;
+function updateLiveStatus() {
+  const live = lastSnapshot !== null;
+  const stale = live && Boolean(refreshFailure);
+  modeBadge.classList.toggle('is-live', live && !stale);
+  modeLabel.textContent = stale ? 'Older live data' : live ? 'Live data' : 'Demo mode';
+  liveUpdate.hidden = !live;
+  if (!live) return;
+
+  lastUpdateTime.dateTime = lastSnapshot.updatedAt.toISOString();
+  lastUpdateTime.textContent = formatSnapshotTime(lastSnapshot.updatedAt);
+  snapshotTime.dateTime = lastSnapshot.capturedAt.toISOString();
+  snapshotTime.textContent = formatSnapshotTime(lastSnapshot.capturedAt);
+}
+
+function updateRefreshNotice() {
+  if (currentRequest) return;
+  const messages = [];
+  if (offline) messages.push('Start the local server to refresh live aircraft.');
+  if (refreshFailure) {
+    messages.push('Refresh failed.', lastSnapshot ? 'Showing the last successful snapshot.' : 'Still in Demo mode.', refreshFailure);
+  }
+  if (lastSnapshot && lastSnapshot.radiusKm < radiusKm) {
+    messages.push(`${lastSnapshot.radiusKm} km loaded. Click Refresh for ${radiusKm} km.`);
+  }
+  setNotice(refreshStatus, messages.join(' '), Boolean(refreshFailure));
 }
 
 function changeRadius() {
@@ -556,7 +580,7 @@ function changeRadius() {
   updateRadiusOutline();
   resetMap();
   renderCurrentAircraft();
-  if (lastSnapshot && !currentRequest) setNotice(refreshStatus, snapshotStatus());
+  updateRefreshNotice();
 }
 
 async function refreshAircraft() {
@@ -598,19 +622,24 @@ async function refreshAircraft() {
       throw new Error('Restart the local server with python3 server.py to use the ground aircraft filter.');
     }
     if (!lastSnapshot) resetMap();
-    lastSnapshot = { capturedAt, radiusKm: requestedRadius, aircraft: payload.aircraft };
+    lastSnapshot = {
+      capturedAt,
+      updatedAt: new Date(),
+      radiusKm: requestedRadius,
+      aircraft: payload.aircraft,
+    };
+    refreshFailure = '';
     renderCurrentAircraft();
-    setNotice(refreshStatus, snapshotStatus());
   } catch (error) {
     if (currentRequest !== controller) return;
-    const message = error instanceof TypeError ? 'Couldn’t reach the local server.' : error.message;
-    const previous = lastSnapshot ? snapshotStatus() : 'Still in Demo mode.';
-    setNotice(refreshStatus, `${message} ${previous}`, true);
+    refreshFailure = error instanceof TypeError ? 'Couldn’t reach the local server.' : error.message;
   } finally {
     if (currentRequest === controller) {
       currentRequest = null;
       refreshButton.disabled = false;
       demoButton.hidden = !lastSnapshot;
+      updateLiveStatus();
+      updateRefreshNotice();
     }
   }
 }
@@ -619,9 +648,11 @@ function showDemo() {
   currentRequest?.abort();
   currentRequest = null;
   lastSnapshot = null;
+  refreshFailure = '';
   resetMap();
   renderCurrentAircraft();
-  setNotice(refreshStatus, offline ? 'Start the local server to refresh live aircraft.' : '');
+  updateLiveStatus();
+  updateRefreshNotice();
   refreshButton.disabled = offline;
   demoButton.hidden = true;
 }

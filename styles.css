@@ -116,6 +116,7 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .data-button .icon { width: 1rem; height: 1rem; }
 .intro .notice { flex-basis: 100%; margin: 0; font-size: .88rem; }
 .notice:empty { display: none; }
+.notice time { color: var(--text); font-variant-numeric: tabular-nums; }
 .intro .notice.is-error { color: #ffcf87; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 20.5rem); gap: 1.1rem; padding-bottom: 2rem; }
 .panel { min-width: 0; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); }

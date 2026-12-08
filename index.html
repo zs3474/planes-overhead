@@ -59,6 +59,11 @@
         <label class="check-control" for="hide-ground"><input id="hide-ground" type="checkbox" checked>Hide ground aircraft</label>
       </div>
       <p id="location-status" class="notice" role="status" aria-atomic="true"></p>
+      <p id="live-update" class="notice" role="status" aria-atomic="true" hidden>
+        Last successful update <time id="last-update-time"></time>
+        <span aria-hidden="true"> · </span>
+        OpenSky Network snapshot <time id="snapshot-time"></time>
+      </p>
       <p id="refresh-status" class="notice" role="status" aria-atomic="true"></p>
     </section>
 
