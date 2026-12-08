@@ -1,20 +1,43 @@
 # Planes Overhead
 
-An interactive map of New York City with five fictional aircraft. The **Demo mode** badge identifies the sample data. The basemap and the aircraft data are bundled with the project, so the preview works offline.
+An interactive map of New York City with an offline demo and on-demand aircraft snapshots from OpenSky Network.
 
-## Open the preview
+## Run the live preview
 
-Double-click `index.html` in Finder, or run this command in Terminal from the project folder.
+Open Terminal, change to the project folder, and run the server. It uses Python 3.9 or later and has no packages to install.
 
 ```sh
-open index.html
+cd ~/Desktop/Codex/VibeCoding
+python3 server.py
 ```
 
-1. Click **KITE508** on the map. Its altitude is **6,800 ft** and its direction is **140°**. The same values appear under **Flight details**.
-2. Select another aircraft on the map or in the list. Watch the selection and details update together.
-3. Drag the map to pan. Scroll over the map or use **+** and **−** to zoom. Click the crosshair button to return to the original New York view.
-4. With the map focused, use the arrow keys to pan and **+** or **−** to zoom. Use **Tab** to reach a marker and **Enter** to select it.
+Leave Terminal running and open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) in your browser. The map starts in **Demo mode**. Stop the server with **Control-C** in Terminal when you’re done.
 
-Directions are measured clockwise from north. The aircraft positions, altitudes, and directions are fixed sample values. The demo aircraft records are in `app.js`.
+## Verify a live request
+
+1. Click **Refresh**. A successful request switches the badge to **Live data** and shows the **OpenSky Network snapshot** time in New York time. If OpenSky reports zero airborne aircraft with positions in the area, the timestamp and **0 shown** still confirm a successful response.
+2. Click a plane. Its icon points in the direction of travel. **Track** shows OpenSky’s true track in degrees clockwise from true north. **Altitude** shows barometric altitude in feet. When OpenSky omits track, the map uses a crosshair and the detail says **Unavailable**.
+3. To check the request itself, open your browser’s developer tools, select **Network**, then click **Refresh** again. Select `aircraft` and verify `GET /api/aircraft` returned `200`, with `source` set to `OpenSky Network`, a `snapshotAt` timestamp, and an `aircraft` array in the response. OpenSky’s anonymous snapshots have 10-second resolution, so rapid refreshes can show the same timestamp.
+4. Click **Use demo** to return to the five sample aircraft. **KITE508** points southeast at a track of **140°** and an altitude of **6,800 ft**.
+
+If a refresh fails, the page shows the error and keeps the previous view. You can also double-click `index.html` in Finder for an offline demo.
+
+## Optional OpenSky API client
+
+Anonymous requests work without setup and have a smaller daily quota. To authenticate, sign in to OpenSky and create an API client from your account page. In the Mac’s default `zsh` Terminal, stop the running server and use these prompts to set credentials for the next server process.
+
+```zsh
+read -r 'OPENSKY_CLIENT_ID?OpenSky client ID: '
+read -rs 'OPENSKY_CLIENT_SECRET?OpenSky client secret: '
+printf '\n'
+export OPENSKY_CLIENT_ID OPENSKY_CLIENT_SECRET
+python3 server.py
+```
+
+The secret prompt hides what you type and keeps the secret out of shell history. The server exchanges these values for an OpenSky bearer token. The browser only receives aircraft fields and the snapshot timestamp. [OpenSky REST API documentation](https://openskynetwork.github.io/opensky-api/rest.html)
+
+## Map controls and sources
+
+Drag the map to pan, use **+** or **−** to zoom, and click the crosshair to recenter. With the map focused, the arrow keys pan and **+** or **−** zoom. Use **Tab** to reach a marker and **Enter** to select it.
 
 The offline basemap uses simplified 2024 county boundaries and primary roads from the U.S. Census Bureau. [Cartographic boundary files](https://www.census.gov/geographies/mapping-files/2024/geo/carto-boundary-file.html) · [TIGER/Line primary roads](https://www2.census.gov/geo/tiger/TIGER2024/PRIMARYROADS/)

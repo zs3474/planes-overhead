@@ -1,10 +1,10 @@
 const newYork = { lat: 40.7128, lon: -74.006 };
 const demoAircraft = [
-  { callsign: 'NOVA241', lat: 40.813, lon: -74.157, altitudeFeet: 12400, heading: 65 },
-  { callsign: 'KITE508', lat: 40.769, lon: -73.847, altitudeFeet: 6800, heading: 140 },
-  { callsign: 'WAVE316', lat: 40.601, lon: -74.175, altitudeFeet: 21500, heading: 308 },
-  { callsign: 'LUMA082', lat: 40.611, lon: -73.840, altitudeFeet: 3250, heading: 225 },
-  { callsign: 'ORBT620', lat: 40.873, lon: -73.953, altitudeFeet: 17400, heading: 12 },
+  { id: 'demo-1', callsign: 'NOVA241', lat: 40.813, lon: -74.157, altitudeFeet: 12400, heading: 65 },
+  { id: 'demo-2', callsign: 'KITE508', lat: 40.769, lon: -73.847, altitudeFeet: 6800, heading: 140 },
+  { id: 'demo-3', callsign: 'WAVE316', lat: 40.601, lon: -74.175, altitudeFeet: 21500, heading: 308 },
+  { id: 'demo-4', callsign: 'LUMA082', lat: 40.611, lon: -73.840, altitudeFeet: 3250, heading: 225 },
+  { id: 'demo-5', callsign: 'ORBT620', lat: 40.873, lon: -73.953, altitudeFeet: 17400, heading: 12 },
 ];
 
 const places = [
@@ -42,7 +42,14 @@ const scaleLabel = document.querySelector('#scale-label');
 const zoomIn = document.querySelector('#zoom-in');
 const zoomOut = document.querySelector('#zoom-out');
 const recenter = document.querySelector('#recenter');
+const refreshButton = document.querySelector('#refresh');
+const demoButton = document.querySelector('#use-demo');
+const refreshStatus = document.querySelector('#refresh-status');
 const number = new Intl.NumberFormat('en-US');
+const snapshotTime = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York', month: 'short', day: 'numeric',
+  hour: 'numeric', minute: '2-digit', second: '2-digit', timeZoneName: 'short',
+});
 const cardinalDirections = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const longitudeFactor = Math.cos(newYork.lat * Math.PI / 180);
 const milesPerLatitudeDegree = 69;
@@ -50,6 +57,10 @@ const minZoom = 0.75;
 const maxZoom = 4;
 
 const view = { ...newYork, zoom: 1, width: 0, height: 0 };
+const offline = location.protocol === 'file:';
+let aircraftInView = [];
+let lastSnapshot = null;
+let currentRequest = null;
 let selectedAircraft;
 let showMarkerDetails = false;
 let drag;
@@ -59,8 +70,8 @@ function icon(name) {
   return `<svg class="icon" aria-hidden="true"><use href="#${name}-icon"/></svg>`;
 }
 
-function travelDirection(heading) {
-  return cardinalDirections[Math.round(heading / 45) % cardinalDirections.length];
+function travelDirection(track) {
+  return cardinalDirections[Math.round(track / 45) % cardinalDirections.length];
 }
 
 function pixelsPerDegree() {
@@ -198,7 +209,7 @@ function drawMap() {
   drawGeography(scale, center);
   drawRadar(center, scale);
 
-  const points = demoAircraft.map((aircraft) => project(aircraft.lat, aircraft.lon));
+  const points = aircraftInView.map((aircraft) => project(aircraft.lat, aircraft.lon));
   points.forEach(({ x, y }, index) => {
     const button = markerLayer.children[index];
     button.style.left = `${x}px`;
@@ -207,8 +218,8 @@ function drawMap() {
   });
   drawPlaces(points);
 
-  const selectedIndex = demoAircraft.indexOf(selectedAircraft);
-  markerDetails.hidden = !showMarkerDetails || markerLayer.children[selectedIndex].hidden;
+  const selectedIndex = aircraftInView.indexOf(selectedAircraft);
+  markerDetails.hidden = !showMarkerDetails || selectedIndex === -1 || markerLayer.children[selectedIndex].hidden;
   if (!markerDetails.hidden) {
     const { x, y } = points[selectedIndex];
     const left = Math.max(8, Math.min(x - markerDetails.offsetWidth / 2, view.width - markerDetails.offsetWidth - 8));
@@ -249,23 +260,48 @@ function changeZoom(factor, x = view.width / 2, y = view.height / 2) {
   moveCenter(view.lat - (y - view.height / 2) * delta, view.lon + (x - view.width / 2) * delta / longitudeFactor);
 }
 
+function altitudeText(aircraft) {
+  return aircraft.altitudeFeet === null ? 'Unavailable' : `${number.format(aircraft.altitudeFeet)} ft`;
+}
+
+function updateSelection(aircraft) {
+  selectedAircraft = aircraft;
+  for (const button of document.querySelectorAll('[data-aircraft-id]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.aircraftId === aircraft?.id));
+  }
+  if (!aircraft) {
+    aircraftDetails.innerHTML = '<p class="empty-details">No airborne aircraft with positions were reported in this area.</p>';
+    markerDetails.replaceChildren();
+    return;
+  }
+  const track = aircraft.heading;
+  const trackText = track === null ? 'Unavailable' : `${number.format(track)}°`;
+  const cardinal = track === null ? '' : travelDirection(track);
+  aircraftDetails.innerHTML = `
+    <p class="detail-callsign"></p>
+    <dl class="metrics">
+      <div><dt>${icon('altitude')}Altitude</dt><dd></dd></div>
+      <div><dt>${icon('direction')}Track</dt><dd></dd></div>
+    </dl>`;
+  aircraftDetails.querySelector('.detail-callsign').textContent = aircraft.callsign;
+  const [altitudeValue, trackValue] = aircraftDetails.querySelectorAll('dd');
+  altitudeValue.textContent = altitudeText(aircraft);
+  trackValue.textContent = trackText;
+  if (cardinal) {
+    const label = document.createElement('small');
+    label.textContent = ` ${cardinal}`;
+    trackValue.append(label);
+  }
+  markerDetails.innerHTML = '<strong></strong><span>Altitude <b></b></span><span>Track <b></b></span>';
+  markerDetails.querySelector('strong').textContent = aircraft.callsign;
+  const [popupAltitude, popupTrack] = markerDetails.querySelectorAll('b');
+  popupAltitude.textContent = altitudeText(aircraft);
+  popupTrack.textContent = trackText;
+}
+
 function selectAircraft(aircraft, revealOnMap = false) {
   showMarkerDetails = revealOnMap;
-  if (selectedAircraft !== aircraft) {
-    selectedAircraft = aircraft;
-    for (const button of document.querySelectorAll('[data-callsign]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.callsign === aircraft.callsign));
-    }
-    const altitude = number.format(aircraft.altitudeFeet);
-    const direction = `${aircraft.heading}°`;
-    aircraftDetails.innerHTML = `
-      <p class="detail-callsign">${aircraft.callsign}</p>
-      <dl class="metrics">
-        <div><dt>${icon('altitude')}Altitude</dt><dd>${altitude} <small>ft</small></dd></div>
-        <div><dt>${icon('direction')}Direction</dt><dd>${direction} <small>${travelDirection(aircraft.heading)}</small></dd></div>
-      </dl>`;
-    markerDetails.innerHTML = `<strong>${aircraft.callsign}</strong><span>Altitude <b>${altitude} ft</b></span><span>Direction <b>${direction}</b></span>`;
-  }
+  if (selectedAircraft !== aircraft) updateSelection(aircraft);
   const { x, y } = project(aircraft.lat, aircraft.lon);
   if (view.width && (x < 42 || x > view.width - 48 || y < 42 || y > view.height - 60)) {
     moveCenter(aircraft.lat, aircraft.lon);
@@ -273,30 +309,113 @@ function selectAircraft(aircraft, revealOnMap = false) {
   requestDraw();
 }
 
-for (const aircraft of demoAircraft) {
-  const marker = document.createElement('button');
-  marker.type = 'button';
-  marker.className = 'map-marker';
-  marker.dataset.callsign = aircraft.callsign;
-  marker.setAttribute('aria-label', `${aircraft.callsign}, demo aircraft`);
-  marker.style.setProperty('--heading', `${aircraft.heading}deg`);
-  marker.innerHTML = `<span class="marker-disc">${icon('plane')}</span><span class="marker-label" aria-hidden="true">${aircraft.callsign}</span>`;
-  marker.addEventListener('click', () => selectAircraft(aircraft, true));
-  markerLayer.append(marker);
+function renderAircraft(aircraft, live) {
+  const selectedId = selectedAircraft?.id;
+  aircraftInView = aircraft;
+  showMarkerDetails = false;
+  markerLayer.replaceChildren();
+  aircraftList.replaceChildren();
+  markerLayer.classList.toggle('is-live', live);
+  document.querySelector('#mode-badge').classList.toggle('is-live', live);
+  document.querySelector('#mode-label').textContent = live ? 'Live data' : 'Demo mode';
+  document.querySelector('#aircraft-title').textContent = live ? 'Nearby aircraft' : 'Demo aircraft';
+  document.querySelector('#aircraft-count').textContent = `${aircraft.length} shown`;
+  aircraftList.setAttribute('aria-label', live ? 'Nearby aircraft' : 'Fictional aircraft');
 
-  const row = document.createElement('li');
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'aircraft-row';
-  button.dataset.callsign = aircraft.callsign;
-  button.style.setProperty('--heading', `${aircraft.heading}deg`);
-  button.innerHTML = `<span class="list-icon">${icon('plane')}</span><span class="aircraft-name">${aircraft.callsign}</span><span class="aircraft-altitude">${number.format(aircraft.altitudeFeet)} ft</span>`;
-  button.addEventListener('click', () => selectAircraft(aircraft));
-  row.append(button);
-  aircraftList.append(row);
+  for (const flight of aircraft) {
+    const track = flight.heading;
+    const glyph = icon(track === null ? 'center' : 'plane');
+    const marker = document.createElement('button');
+    marker.type = 'button';
+    marker.className = 'map-marker';
+    marker.dataset.aircraftId = flight.id;
+    marker.setAttribute('aria-label', `${flight.callsign}, ${live ? 'live' : 'demo'} aircraft`);
+    marker.style.setProperty('--track', `${track ?? 0}deg`);
+    marker.innerHTML = `<span class="marker-disc">${glyph}</span><span class="marker-label" aria-hidden="true"></span>`;
+    marker.querySelector('.marker-label').textContent = flight.callsign;
+    marker.addEventListener('click', () => selectAircraft(flight, true));
+    markerLayer.append(marker);
+
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'aircraft-row';
+    button.dataset.aircraftId = flight.id;
+    button.style.setProperty('--track', `${track ?? 0}deg`);
+    button.innerHTML = `<span class="list-icon">${glyph}</span><span class="aircraft-name"></span><span class="aircraft-altitude"></span>`;
+    button.querySelector('.aircraft-name').textContent = flight.callsign;
+    button.querySelector('.aircraft-altitude').textContent = altitudeText(flight);
+    button.addEventListener('click', () => selectAircraft(flight));
+    row.append(button);
+    aircraftList.append(row);
+  }
+  updateSelection(aircraft.find((flight) => flight.id === selectedId) ?? aircraft[0]);
+  requestDraw();
 }
-document.querySelector('#aircraft-count').textContent = `${demoAircraft.length} shown`;
-selectAircraft(demoAircraft[0]);
+
+function setStatus(message, error = false) {
+  refreshStatus.textContent = message;
+  refreshStatus.classList.toggle('is-error', error);
+}
+
+function resetMap() {
+  showMarkerDetails = false;
+  view.zoom = 1;
+  moveCenter(newYork.lat, newYork.lon);
+}
+
+async function refreshAircraft() {
+  if (currentRequest || offline) return;
+  const controller = new AbortController();
+  currentRequest = controller;
+  refreshButton.disabled = true;
+  demoButton.hidden = false;
+  setStatus('Fetching aircraft from OpenSky Network…');
+  try {
+    const response = await fetch('/api/aircraft', { cache: 'no-store', signal: controller.signal });
+    if (!response.headers.get('content-type')?.includes('application/json')) {
+      throw new Error('Start the local server with python3 server.py to refresh live aircraft.');
+    }
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || 'Couldn’t load aircraft from OpenSky.');
+    const capturedAt = new Date(payload.snapshotAt);
+    if (!Array.isArray(payload.aircraft) || Number.isNaN(capturedAt.valueOf()) || payload.source !== 'OpenSky Network') {
+      throw new Error('The local server returned an unreadable aircraft snapshot.');
+    }
+    if (currentRequest !== controller) return;
+    if (!lastSnapshot) resetMap();
+    lastSnapshot = capturedAt;
+    renderAircraft(payload.aircraft, true);
+    setStatus(`OpenSky Network snapshot · ${snapshotTime.format(capturedAt)}`);
+  } catch (error) {
+    if (currentRequest !== controller) return;
+    const message = error instanceof TypeError ? 'Couldn’t reach the local server.' : error.message;
+    const previous = lastSnapshot ? `Showing the snapshot from ${snapshotTime.format(lastSnapshot)}.` : 'Still in Demo mode.';
+    setStatus(`${message} ${previous}`, true);
+  } finally {
+    if (currentRequest === controller) {
+      currentRequest = null;
+      refreshButton.disabled = false;
+      demoButton.hidden = !lastSnapshot;
+    }
+  }
+}
+
+refreshButton.addEventListener('click', refreshAircraft);
+demoButton.addEventListener('click', () => {
+  currentRequest?.abort();
+  currentRequest = null;
+  lastSnapshot = null;
+  resetMap();
+  renderAircraft(demoAircraft, false);
+  setStatus('');
+  refreshButton.disabled = false;
+  refreshButton.focus();
+  demoButton.hidden = true;
+});
+renderAircraft(demoAircraft, false);
+refreshButton.disabled = offline;
+if (offline) setStatus('Start the local server to refresh live aircraft.');
 
 new ResizeObserver(() => {
   const ratio = window.devicePixelRatio || 1;
@@ -310,11 +429,7 @@ new ResizeObserver(() => {
 
 zoomIn.addEventListener('click', () => changeZoom(1.3));
 zoomOut.addEventListener('click', () => changeZoom(1 / 1.3));
-recenter.addEventListener('click', () => {
-  showMarkerDetails = false;
-  view.zoom = 1;
-  moveCenter(newYork.lat, newYork.lon);
-});
+recenter.addEventListener('click', resetMap);
 
 map.addEventListener('wheel', (event) => {
   if (event.ctrlKey || event.metaKey || !event.deltaY) return;

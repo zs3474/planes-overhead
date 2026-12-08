@@ -59,11 +59,35 @@ button:focus-visible, a:focus-visible, .map:focus-visible {
   font-weight: 650;
   white-space: nowrap;
 }
-.demo-badge span { width: .4rem; height: .4rem; border-radius: 50%; background: currentColor; }
-.intro { padding: 2.55rem 0 1.8rem; }
+.demo-badge > [aria-hidden] { width: .4rem; height: .4rem; border-radius: 50%; background: currentColor; }
+.demo-badge.is-live { color: var(--mint); background: #173437; border-color: #32655e; }
+.intro { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: .85rem 1.2rem; padding: 2.55rem 0 1.8rem; }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 720; letter-spacing: -.065em; }
 .intro p { margin-top: .85rem; color: var(--muted); font-size: 1.06rem; line-height: 1.5; }
+.data-controls { display: flex; gap: .55rem; }
+.data-button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: .45rem;
+  min-height: 2.65rem;
+  padding: .45rem .85rem;
+  border-radius: .6rem;
+  border: 1px solid #3b4b5f;
+  background: #192232;
+  font-size: .9rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.data-button[hidden] { display: none; }
+.data-button:hover:not(:disabled) { border-color: #85b6b1; }
+.data-button:disabled { cursor: default; opacity: .62; }
+.refresh-button { min-width: 6.5rem; border-color: #478a7e; background: #1b403f; color: var(--mint); }
+.refresh-button .icon { width: 1rem; height: 1rem; }
+.intro .refresh-status { flex-basis: 100%; margin: 0; font-size: .88rem; }
+.refresh-status:empty { display: none; }
+.intro .refresh-status.is-error { color: #ffcf87; }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 20.5rem); gap: 1.1rem; padding-bottom: 2rem; }
 .panel { min-width: 0; border: 1px solid var(--border); border-radius: 1rem; background: var(--surface); }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: .8rem; min-height: 3.6rem; padding: .8rem 1.15rem; }
@@ -101,7 +125,11 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
   box-shadow: 0 2px 7px #08151ce6;
   pointer-events: none;
 }
-.map-marker .icon, .list-icon .icon { transform: rotate(var(--heading)); }
+.map-marker .icon, .list-icon .icon {
+  transform: rotate(var(--track));
+  transform-origin: center;
+  transform-box: view-box;
+}
 .marker-label {
   position: absolute;
   top: calc(100% - .055rem);
@@ -120,6 +148,7 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .map-marker:hover .marker-disc, .map-marker:focus-visible .marker-disc { border-color: var(--mint); background: #22454c; }
 .map-marker[aria-pressed="true"] .marker-disc { border-color: #a8ffe9; background: var(--mint); color: #0e2b30; box-shadow: 0 0 0 .25rem #65f0cb35, 0 2px 7px #08151ce6; }
 .map-marker[aria-pressed="true"] .marker-label { border-color: #498c83; color: var(--mint); }
+.aircraft-markers.is-live .map-marker:not(:hover, :focus, [aria-pressed="true"]) .marker-label { display: none; }
 .marker-details {
   position: absolute;
   z-index: 2;
@@ -166,7 +195,9 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .aircraft-panel { align-self: start; }
 .aircraft-heading { border-bottom: 1px solid #273244; }
 .aircraft-count { padding: .26rem .55rem; border: 1px solid #344155; border-radius: .4rem; background: #1c2533; color: #b9c6d8; font: .75rem var(--mono); white-space: nowrap; }
-.aircraft-list { list-style: none; display: grid; gap: .4rem; margin: 0; padding: .95rem; }
+.aircraft-list { list-style: none; display: grid; gap: .4rem; max-height: min(24rem, 52vh); overflow-y: auto; margin: 0; padding: .95rem; }
+.aircraft-list:empty { display: none; }
+.empty-details { margin-top: .55rem; color: var(--muted); font-size: .88rem; }
 .aircraft-row {
   display: flex;
   align-items: center;
@@ -194,7 +225,7 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .metrics div { min-width: 0; padding: .62rem .53rem; border: 1px solid #2c394c; border-radius: .55rem; background: #101623; }
 .metrics dt { display: flex; align-items: center; gap: .3rem; color: #a8b6ca; font-size: .81rem; }
 .metrics .icon { width: .92rem; height: .92rem; color: #8fb9bc; }
-.metrics dd { margin: .36rem 0 0; font: 600 1.07rem var(--mono); white-space: nowrap; letter-spacing: -.045em; }
+.metrics dd { margin: .36rem 0 0; font: 600 1.07rem var(--mono); overflow-wrap: anywhere; letter-spacing: -.045em; }
 .metrics small { color: #a8b6ca; font-size: .72rem; }
 .screen-reader-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 

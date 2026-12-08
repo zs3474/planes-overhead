@@ -19,6 +19,7 @@
     <symbol id="center-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/></symbol>
     <symbol id="altitude-icon" viewBox="0 0 24 24"><path d="M12 16V4m-4 4 4-4 4 4M5 20h14"/></symbol>
     <symbol id="direction-icon" viewBox="0 0 24 24"><path d="m19 5-4.8 14-2.4-6.8L5 9.8 19 5Z"/></symbol>
+    <symbol id="refresh-icon" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1.5 7M20 4v6h-6"/></symbol>
   </svg>
 
   <header class="site-header">
@@ -27,7 +28,7 @@
         <span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#radar-icon"/></svg></span>
         <span>Planes<span class="brand-accent"> Overhead</span></span>
       </div>
-      <span class="demo-badge"><span aria-hidden="true"></span>Demo mode</span>
+      <span id="mode-badge" class="demo-badge"><span aria-hidden="true"></span><span id="mode-label">Demo mode</span></span>
     </div>
   </header>
 
@@ -35,8 +36,13 @@
     <section class="intro" aria-labelledby="page-title">
       <div>
         <h1 id="page-title">New York airspace</h1>
-        <p>Select a fictional aircraft to see how high it’s flying and where it’s headed.</p>
+        <p>Select an aircraft to see its altitude and direction of travel.</p>
       </div>
+      <div class="data-controls" role="group" aria-label="Aircraft data">
+        <button id="use-demo" class="data-button" type="button" hidden>Use demo</button>
+        <button id="refresh" class="data-button refresh-button" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#refresh-icon"/></svg>Refresh</button>
+      </div>
+      <p id="refresh-status" class="refresh-status" role="status" aria-atomic="true"></p>
     </section>
 
     <div class="workspace">
