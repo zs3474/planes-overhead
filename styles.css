@@ -126,6 +126,7 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .map-meta { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: .35rem .75rem; }
 .radius-caption { color: var(--mint); font: 600 .78rem var(--mono); white-space: nowrap; }
 .coordinates { color: var(--muted); font: .78rem var(--mono); white-space: nowrap; }
+.map-frame { position: relative; isolation: isolate; }
 .map { position: relative; height: clamp(30rem, 63vh, 44rem); overflow: hidden; background: #112532; cursor: grab; touch-action: none; }
 .map:focus-visible { outline-offset: -3px; }
 .map.is-dragging { cursor: grabbing; }
@@ -198,7 +199,7 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .marker-details b { color: var(--text); font-weight: 600; }
 .compass { position: absolute; top: 1rem; right: 1rem; display: grid; justify-items: center; gap: .25rem; color: #d2e2ed; font: 600 .78rem var(--mono); pointer-events: none; }
 .compass i { width: .8rem; height: 1.15rem; background: #b0cad0; clip-path: polygon(50% 0, 100% 100%, 50% 73%, 0 100%); }
-.map-controls { position: absolute; right: .9rem; bottom: .9rem; display: grid; gap: .45rem; }
+.map-controls { position: absolute; z-index: 3; right: .9rem; bottom: .9rem; display: grid; gap: .45rem; }
 .zoom-controls, .map-controls > button { box-shadow: 0 2px 10px #07111baa; }
 .zoom-controls { display: grid; }
 .map-controls button {
@@ -217,12 +218,13 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .map-controls button:hover:not(:disabled) { background: #254555; }
 .map-controls button:disabled { color: #859aab; cursor: default; }
 .map-controls button:focus-visible { position: relative; z-index: 1; }
+.map-controls .map-pan { display: none; }
 .scale { position: absolute; left: 1rem; bottom: 1rem; border: 1px solid #adc4ca; border-top: 0; height: .36rem; color: #e3edf2; font: .73rem var(--mono); text-shadow: 0 1px 4px #0b161e; pointer-events: none; }
 .scale span { position: absolute; bottom: .45rem; left: 0; white-space: nowrap; }
 .map-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .35rem .75rem; padding: .72rem 1rem; color: var(--muted); font-size: .78rem; line-height: 1.45; }
 .map-footer a { color: inherit; text-underline-offset: .17em; }
 .map-footer a:hover { color: var(--mint); }
-.touch-instructions { display: none; }
+.touch-instructions, .mobile-map-tip { display: none; }
 
 .aircraft-panel { align-self: start; }
 .aircraft-heading { border-bottom: 1px solid #273244; }
@@ -255,6 +257,8 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .aircraft-altitude { color: #bcc8d7; font: .75rem var(--mono); }
 .flight-details { border-top: 1px solid var(--border); padding: 1rem .95rem .95rem; }
 .details-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.details-actions { display: flex; align-items: center; gap: .65rem; }
+.view-map-link { display: none; }
 .flight-details h3 { color: #b8c6d7; font-size: .875rem; font-weight: 620; }
 .unit-toggle { display: flex; gap: .12rem; min-width: 0; margin: 0; padding: .16rem; border: 1px solid #3b4b5f; border-radius: .5rem; background: #101623; }
 .unit-toggle label { cursor: pointer; }
@@ -279,16 +283,66 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
   .workspace { grid-template-columns: minmax(0, 1fr) minmax(16rem, 18rem); }
 }
 @media (max-width: 49rem) {
-  .shell { width: calc(100% - 2rem); }
-  .workspace { grid-template-columns: 1fr; }
-  .map { height: clamp(22rem, 56vh, 35rem); }
-  .intro { padding: 1.85rem 0 1.3rem; }
+  .shell { width: calc(100% - 1.5rem); }
+  .intro { display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem; padding: 1.15rem 0 1rem; }
+  .intro h1 { font-size: clamp(1.9rem, 8vw, 2.6rem); }
+  .intro p { margin-top: .45rem; font-size: .95rem; }
+  .data-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: .45rem .55rem; }
+  .select-control { min-width: 0; }
+  .select-control select, #radius-select { width: 100%; min-width: 0; font-size: 1rem; }
+  .select-control select, .data-button, .check-control { min-height: 2.75rem; }
+  .data-button, .check-control { min-width: 0; white-space: normal; }
+  .data-button { padding-inline: .45rem; text-align: center; }
+  .check-control input { flex: none; }
+  .workspace { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+  .map {
+    height: clamp(16rem, 42vh, 24rem);
+    height: clamp(16rem, 42svh, 24rem);
+    cursor: default;
+    touch-action: pan-y pinch-zoom;
+    scroll-margin-top: .6rem;
+  }
+  .map.is-pannable { cursor: grab; touch-action: none; }
+  .map.is-pannable.is-dragging { cursor: grabbing; }
+  .map-controls {
+    position: static;
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .45rem .65rem;
+    border-block: 1px solid var(--border);
+  }
+  .map-controls button { width: 2.75rem; height: 2.75rem; }
+  .map-controls .map-pan {
+    display: grid;
+    width: auto;
+    margin-inline-end: auto;
+    padding-inline: .65rem;
+    font-size: .875rem;
+    font-weight: 650;
+  }
+  .map-controls .map-pan[aria-pressed="true"] { border-color: #65a99e; background: #214745; color: var(--mint); }
+  .zoom-controls { display: flex; }
+  .zoom-controls button:first-child { border-radius: .5rem 0 0 .5rem; }
+  .zoom-controls button:last-child { border-radius: 0 .5rem .5rem 0; border-top: 1px solid #395364; border-left: 0; }
+  .pointer-instructions, .touch-instructions { display: none; }
+  .mobile-map-tip { display: inline; }
+  .flight-details { border: 0; border-bottom: 1px solid var(--border); padding: .7rem .75rem .85rem; scroll-margin-top: .6rem; }
+  .details-heading { flex-wrap: wrap; }
+  .flight-details h3 { font-size: .95rem; }
+  .view-map-link { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--mint); font-size: .875rem; text-underline-offset: .16em; }
+  .unit-toggle label span { min-width: 2.75rem; min-height: 2.75rem; }
+  .aircraft-list { max-height: none; overflow: visible; padding: .75rem; }
+  .aircraft-row { min-height: 3.2rem; }
+  .aircraft-name { font-size: .94rem; }
+  .aircraft-distance, .aircraft-altitude, .metrics dt { font-size: .875rem; }
 }
 @media (max-width: 29rem) {
   .coordinates { display: none; }
   .panel-heading { padding-inline: .85rem; min-height: 3.05rem; }
   .map-footer { padding-inline: .75rem; }
-  .header-inner { min-height: 3.85rem; }
+  .header-inner { min-height: 3.6rem; gap: .5rem; flex-wrap: wrap; }
   .brand { font-size: 1.08rem; gap: .45rem; }
-  .brand-mark { width: 2rem; height: 2rem; }
+  .brand-mark { width: 2rem; height: 2rem; flex: none; }
+  .demo-badge { gap: .38rem; padding: .32rem .52rem; font-size: .82rem; }
 }

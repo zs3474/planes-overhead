@@ -36,7 +36,7 @@
     <section class="intro" aria-labelledby="page-title">
       <div>
         <h1 id="page-title">New York airspace</h1>
-        <p>Select an aircraft to see its altitude and direction of travel.</p>
+        <p>Select a plane for altitude and track.</p>
       </div>
       <div class="data-controls" role="group" aria-label="Aircraft data">
         <label class="select-control" for="location-select">Location
@@ -54,9 +54,9 @@
           </select>
         </label>
         <button id="use-location" class="data-button" type="button"><svg class="icon" aria-hidden="true"><use href="#center-icon"/></svg>Use my location</button>
-        <button id="use-demo" class="data-button" type="button" hidden>Use demo</button>
         <button id="refresh" class="data-button refresh-button" type="button" disabled><svg class="icon" aria-hidden="true"><use href="#refresh-icon"/></svg>Refresh</button>
         <label class="check-control" for="hide-ground"><input id="hide-ground" type="checkbox" checked>Hide ground aircraft</label>
+        <button id="use-demo" class="data-button" type="button" hidden>Use demo</button>
       </div>
       <p id="location-status" class="notice" role="status" aria-atomic="true"></p>
       <p id="live-update" class="notice" role="status" aria-atomic="true" hidden>
@@ -76,23 +76,27 @@
             <span id="map-coordinates" class="coordinates" aria-hidden="true">40.713° N &nbsp; 74.006° W</span>
           </div>
         </div>
-        <div id="map" class="map" role="region" aria-label="Interactive map of New York City" aria-describedby="map-radius map-instructions" tabindex="0">
-          <canvas id="basemap" aria-hidden="true"></canvas>
-          <div id="aircraft-markers" class="aircraft-markers"></div>
-          <div id="marker-details" class="marker-details" aria-hidden="true" hidden></div>
-          <div class="compass" aria-label="North is up"><span>N</span><i aria-hidden="true"></i></div>
+        <div class="map-frame">
+          <div id="map" class="map" role="region" aria-label="Interactive map of New York City" aria-describedby="map-radius map-instructions" tabindex="0">
+            <canvas id="basemap" aria-hidden="true"></canvas>
+            <div id="aircraft-markers" class="aircraft-markers"></div>
+            <div id="marker-details" class="marker-details" aria-hidden="true" hidden></div>
+            <div class="compass" aria-label="North is up"><span>N</span><i aria-hidden="true"></i></div>
+            <div id="scale" class="scale" aria-hidden="true"><span id="scale-label"></span></div>
+          </div>
           <div class="map-controls" role="group" aria-label="Map controls">
+            <button type="button" id="pan-map" class="map-pan" aria-pressed="false" aria-controls="map">Pan map</button>
             <div class="zoom-controls">
               <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in"><svg class="icon" aria-hidden="true"><use href="#plus-icon"/></svg></button>
               <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out"><svg class="icon" aria-hidden="true"><use href="#minus-icon"/></svg></button>
             </div>
             <button type="button" id="recenter" aria-label="Recenter on New York City" title="Recenter on New York City"><svg class="icon" aria-hidden="true"><use href="#center-icon"/></svg></button>
           </div>
-          <div id="scale" class="scale" aria-hidden="true"><span id="scale-label"></span></div>
         </div>
         <div class="map-footer">
           <span class="pointer-instructions">Drag to pan <span aria-hidden="true">·</span> Scroll to zoom</span>
           <span class="touch-instructions">Drag to pan <span aria-hidden="true">·</span> Use + / − to zoom</span>
+          <span id="mobile-map-tip" class="mobile-map-tip">Turn on Pan map to drag.</span>
           <span id="map-instructions" class="screen-reader-only">Use the arrow keys to pan, plus and minus to zoom, or Tab to reach aircraft and map controls.</span>
           <a id="map-source" href="https://www.census.gov/geographies/mapping-files/time-series/geo.html" target="_blank" rel="noopener noreferrer">U.S. Census Bureau</a>
         </div>
@@ -107,17 +111,20 @@
         <section class="flight-details" aria-labelledby="details-title">
           <div class="details-heading">
             <h3 id="details-title">Flight details</h3>
-            <fieldset id="altitude-units" class="unit-toggle">
-              <legend class="screen-reader-only">Altitude unit</legend>
-              <label>
-                <input id="altitude-feet" class="screen-reader-only" type="radio" name="altitude-unit" value="ft" aria-label="Feet" checked>
-                <span aria-hidden="true">ft</span>
-              </label>
-              <label>
-                <input id="altitude-meters" class="screen-reader-only" type="radio" name="altitude-unit" value="m" aria-label="Meters">
-                <span aria-hidden="true">m</span>
-              </label>
-            </fieldset>
+            <div class="details-actions">
+              <a class="view-map-link" href="#map">View map</a>
+              <fieldset id="altitude-units" class="unit-toggle">
+                <legend class="screen-reader-only">Altitude unit</legend>
+                <label>
+                  <input id="altitude-feet" class="screen-reader-only" type="radio" name="altitude-unit" value="ft" aria-label="Feet" checked>
+                  <span aria-hidden="true">ft</span>
+                </label>
+                <label>
+                  <input id="altitude-meters" class="screen-reader-only" type="radio" name="altitude-unit" value="m" aria-label="Meters">
+                  <span aria-hidden="true">m</span>
+                </label>
+              </fieldset>
+            </div>
           </div>
           <div id="aircraft-details" aria-live="polite" aria-atomic="true"></div>
         </section>

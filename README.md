@@ -46,4 +46,6 @@ The secret prompt hides what you type and keeps the secret out of shell history.
 
 Drag the map to pan, use **+** or **−** to zoom, and click the crosshair to recenter on the selected city. With the map focused, the arrow keys pan and **+** or **−** zoom. Use **Tab** to reach a marker and **Enter** to select it.
 
+On a phone, swipe over the map to scroll the page or turn on **Pan map** to drag the map itself. The map buttons sit directly below it. Flight details appear above the aircraft list, and **View map** takes you back to the highlighted plane.
+
 The regional basemaps use simplified 2024 county boundaries and primary roads from the U.S. Census Bureau. Locations outside these regions use Natural Earth’s world basemap. [Cartographic boundary files](https://www.census.gov/geographies/mapping-files/2024/geo/carto-boundary-file.html) · [TIGER/Line primary roads](https://www2.census.gov/geo/tiger/TIGER2024/PRIMARYROADS/) · [Natural Earth](https://www.naturalearthdata.com/)

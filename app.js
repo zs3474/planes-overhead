@@ -78,6 +78,7 @@ const ctx = canvas.getContext('2d');
 const markerLayer = document.querySelector('#aircraft-markers');
 const markerDetails = document.querySelector('#marker-details');
 const aircraftList = document.querySelector('#aircraft-list');
+const flightDetails = document.querySelector('.flight-details');
 const aircraftDetails = document.querySelector('#aircraft-details');
 const coordinates = document.querySelector('#map-coordinates');
 const scaleBar = document.querySelector('#scale');
@@ -85,6 +86,8 @@ const scaleLabel = document.querySelector('#scale-label');
 const zoomIn = document.querySelector('#zoom-in');
 const zoomOut = document.querySelector('#zoom-out');
 const recenter = document.querySelector('#recenter');
+const panMap = document.querySelector('#pan-map');
+const mobileMapTip = document.querySelector('#mobile-map-tip');
 const refreshButton = document.querySelector('#refresh');
 const demoButton = document.querySelector('#use-demo');
 const locationButton = document.querySelector('#use-location');
@@ -112,6 +115,7 @@ const radians = Math.PI / 180;
 const kmPerLatitudeDegree = earthRadiusKm * radians;
 const minZoom = 0.75;
 const maxZoom = 4;
+const narrowLayout = window.matchMedia('(max-width: 49rem)');
 
 if (!cities[citySelect.value]) citySelect.value = 'new-york';
 let activeLocation = cities[citySelect.value];
@@ -509,7 +513,10 @@ function renderAircraft(aircraft, live) {
     button.querySelector('.aircraft-name').textContent = flight.callsign;
     button.querySelector('.aircraft-distance').textContent = `${distanceNumber.format(flight.distanceKm)} km`;
     button.querySelector('.aircraft-altitude').textContent = flight.onGround ? 'On ground' : altitudeText(flight);
-    button.addEventListener('click', () => selectAircraft(flight));
+    button.addEventListener('click', () => {
+      selectAircraft(flight);
+      if (narrowLayout.matches) flightDetails.scrollIntoView({ block: 'nearest' });
+    });
     row.append(button);
     aircraftList.append(row);
   }
@@ -753,6 +760,13 @@ function useMyLocation() {
   }
 }
 
+function arrangeAircraftPanel() {
+  if (narrowLayout.matches) aircraftList.before(flightDetails);
+  else aircraftList.after(flightDetails);
+}
+
+narrowLayout.addEventListener('change', arrangeAircraftPanel);
+arrangeAircraftPanel();
 citySelect.addEventListener('change', showCity);
 radiusSelect.addEventListener('change', changeRadius);
 hideGround.addEventListener('change', renderCurrentAircraft);
@@ -779,15 +793,25 @@ zoomIn.addEventListener('click', () => changeZoom(1.3));
 zoomOut.addEventListener('click', () => changeZoom(1 / 1.3));
 recenter.addEventListener('click', resetMap);
 
+panMap.addEventListener('click', () => {
+  const enabled = map.classList.toggle('is-pannable');
+  panMap.setAttribute('aria-pressed', String(enabled));
+  mobileMapTip.textContent = enabled ? 'Drag to pan. Turn off Pan map to scroll here.' : 'Turn on Pan map to drag.';
+});
+
+function mapPointerEnabled() {
+  return !narrowLayout.matches || map.classList.contains('is-pannable');
+}
+
 map.addEventListener('wheel', (event) => {
-  if (event.ctrlKey || event.metaKey || !event.deltaY) return;
+  if (!mapPointerEnabled() || event.ctrlKey || event.metaKey || !event.deltaY) return;
   event.preventDefault();
   const bounds = map.getBoundingClientRect();
   changeZoom(event.deltaY < 0 ? 1.12 : 1 / 1.12, event.clientX - bounds.left, event.clientY - bounds.top);
 }, { passive: false });
 
 map.addEventListener('pointerdown', (event) => {
-  if (!event.isPrimary || event.button !== 0 || event.target.closest('button')) return;
+  if (!mapPointerEnabled() || !event.isPrimary || event.button !== 0 || event.target.closest('button')) return;
   showMarkerDetails = false;
   requestDraw();
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
