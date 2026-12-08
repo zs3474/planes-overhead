@@ -38,6 +38,8 @@ If a refresh fails after live data loaded, the badge changes to **Older live dat
 
 Select **Replay demo** to see 10 minutes of fictional flights around the selected location. Use **Play** and **Pause** to run the clock at 10× speed or drag **Replay time** to pause and jump to any second. Focus the slider and use the arrow keys to move one second at a time. Select a plane to see its altitude and track at that moment.
 
+The selected plane’s trail runs from the start of replay to its highlighted marker at the current time. Scrub backward to shorten the trail. If the selected plane leaves the radius, its marker and trail return when you scrub to a time when it’s in range.
+
 Select **Replay demo** again to return to Demo mode or your previous live snapshot. Select **Refresh** to request live aircraft. The replay also works offline.
 
 ## Optional OpenSky API client

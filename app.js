@@ -167,6 +167,7 @@ let currentRequest = null;
 let locationRequest = null;
 let replayTracks = null;
 let replaySecond = 0;
+let replaySelectedId;
 let replayFrame = null;
 let replayStartedAt;
 let selectedAircraft;
@@ -221,8 +222,7 @@ function updateRadiusOutline() {
   mapRadius.textContent = `${radiusKm} km radius`;
 }
 
-function project(lat, lon) {
-  const scale = pixelsPerDegree();
+function project(lat, lon, scale = pixelsPerDegree()) {
   return {
     x: view.width / 2 + wrapLongitude(lon - view.lon) * scale * longitudeFactor,
     y: view.height / 2 - (lat - view.lat) * scale,
@@ -342,6 +342,33 @@ function drawRadar(center, scale) {
   }
 }
 
+function drawReplayTrail(scale) {
+  const track = replayTracks?.get(selectedAircraft?.id);
+  if (!track || replaySecond === 0) return;
+
+  const maxJump = 180 * scale * longitudeFactor;
+  let previous = project(track[0].lat, track[0].lon, scale);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(previous.x, previous.y);
+  for (let second = 1; second <= replaySecond; second += 1) {
+    const { lat, lon } = track[second];
+    const point = project(lat, lon, scale);
+    if (Math.abs(point.x - previous.x) > maxJump) ctx.moveTo(point.x, point.y);
+    else ctx.lineTo(point.x, point.y);
+    previous = point;
+  }
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = '#10212d';
+  ctx.stroke();
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#65f0cb';
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawPlaces(markerPoints) {
   const occupied = markerPoints.map(({ x, y }) => [x - 25, y - 22, x + 25, y + 43]);
   ctx.textAlign = 'center';
@@ -392,6 +419,7 @@ function drawMap() {
   ctx.fillRect(0, 0, view.width, view.height);
   drawGeography(scale, center);
   drawRadar(center, scale);
+  drawReplayTrail(scale);
 
   const points = aircraftInView.map((aircraft) => project(aircraft.lat, aircraft.lon));
   points.forEach(({ x, y }, index) => {
@@ -493,14 +521,24 @@ function renderAltitudeChart(aircraft) {
 
 function updateSelection(aircraft) {
   selectedAircraft = aircraft;
+  if (replayTracks && aircraft) replaySelectedId = aircraft.id;
   for (const button of document.querySelectorAll('[data-aircraft-id]')) {
     button.setAttribute('aria-pressed', String(button.dataset.aircraftId === aircraft?.id));
   }
   if (!aircraft) {
-    const message = hideGround.checked
-      ? 'No airborne aircraft from this snapshot are within the selected radius.'
-      : 'No aircraft from this snapshot are within the selected radius.';
-    aircraftDetails.innerHTML = `<p class="empty-details">${message}</p>`;
+    const message = document.createElement('p');
+    message.className = 'empty-details';
+    const replaySelection = replayTracks?.get(replaySelectedId)?.[replaySecond];
+    if (replaySelection) {
+      message.textContent = hideGround.checked && replaySelection.onGround
+        ? `${replaySelection.callsign} is hidden by the ground filter.`
+        : `${replaySelection.callsign} is outside the selected radius at this time.`;
+    } else {
+      message.textContent = hideGround.checked
+        ? 'No airborne aircraft from this snapshot are within the selected radius.'
+        : 'No aircraft from this snapshot are within the selected radius.';
+    }
+    aircraftDetails.replaceChildren(message);
     markerDetails.replaceChildren();
     return;
   }
@@ -584,7 +622,8 @@ function createAircraftControls(id) {
 function renderAircraft(aircraft) {
   const replay = replayTracks !== null;
   const live = !replay && lastSnapshot !== null;
-  const selected = aircraft.find((flight) => flight.id === selectedAircraft?.id);
+  const selectionId = replaySelectedId ?? selectedAircraft?.id;
+  const selected = aircraft.find((flight) => flight.id === selectionId);
   const focused = document.activeElement;
   const previous = new Map(aircraftInView.map((flight, index) => [flight.id, {
     flight, marker: markerLayer.children[index], row: aircraftList.children[index],
@@ -623,7 +662,7 @@ function renderAircraft(aircraft) {
     row.remove();
   }
   if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
-  updateSelection(selected ?? aircraft[0]);
+  updateSelection(selected ?? (replaySelectedId ? undefined : aircraft[0]));
   requestDraw();
 }
 
@@ -654,13 +693,17 @@ function demoSnapshot() {
 }
 
 function buildReplayTracks() {
-  return demoSnapshot().map((plane) => {
-    if (plane.onGround) return Array(replayDuration + 1).fill(plane);
+  const tracks = new Map();
+  for (const plane of demoSnapshot()) {
+    if (plane.onGround) {
+      tracks.set(plane.id, Array(replayDuration + 1).fill(plane));
+      continue;
+    }
     const { speedKmh, turnDegrees, altitudeChangeFeet } = replayMotion[plane.id];
     const arcPerSecond = speedKmh / (3600 * earthRadiusKm);
     const verticalRateMps = altitudeChangeFeet * metersPerFoot / replayDuration;
     let position = { lat: plane.lat, lon: plane.lon };
-    return Array.from({ length: replayDuration + 1 }, (_, second) => {
+    const track = Array.from({ length: replayDuration + 1 }, (_, second) => {
       const progress = second / replayDuration;
       const heading = (plane.heading + turnDegrees * progress + 360) % 360;
       const sample = {
@@ -670,12 +713,14 @@ function buildReplayTracks() {
       position = destination(position, heading * radians, arcPerSecond);
       return sample;
     });
-  });
+    tracks.set(plane.id, track);
+  }
+  return tracks;
 }
 
 function renderCurrentAircraft() {
   const aircraft = replayTracks
-    ? replayTracks.map((track) => track[replaySecond])
+    ? Array.from(replayTracks.values(), (track) => track[replaySecond])
     : lastSnapshot?.aircraft ?? demoSnapshot();
   const visibleAircraft = aircraft
     .filter((plane) => !hideGround.checked || !plane.onGround)
@@ -729,6 +774,7 @@ function setReplayMode(enabled) {
   replayControls.hidden = !enabled;
   replayModeButton.setAttribute('aria-pressed', String(enabled));
   replayTracks = enabled ? buildReplayTracks() : null;
+  replaySelectedId = undefined;
   if (enabled) {
     resetMap();
     seekReplay(0);
