@@ -118,6 +118,7 @@ def aircraft_snapshot(payload, bounds, center, radius_km, include_ground=False):
         if not isinstance(state, list) or len(state) < 11:
             continue
         icao24, callsign, _, _, _, lon, lat, baro_altitude, on_ground, _, true_track = state[:11]
+        vertical_rate = state[11] if len(state) > 11 else None
         if (on_ground and not include_ground) or not (finite_number(lat) and finite_number(lon)):
             continue
         # Extended state vectors identify airport vehicles and obstacles.
@@ -137,6 +138,7 @@ def aircraft_snapshot(payload, bounds, center, radius_km, include_ground=False):
             "lon": lon,
             "onGround": bool(on_ground),
             "altitudeFeet": round(baro_altitude * FEET_PER_METER) if finite_number(baro_altitude) else None,
+            "verticalRateMps": vertical_rate if finite_number(vertical_rate) else None,
             # Preserve the existing response field for OpenSky's true track.
             "heading": true_track % 360 if finite_number(true_track) else None,
         })

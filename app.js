@@ -1,7 +1,7 @@
 const demoAircraft = [
-  { id: 'demo-1', callsign: 'NOVA241', latOffset: 0.1002, lonOffset: -0.151, altitudeFeet: 12400, heading: 65 },
-  { id: 'demo-2', callsign: 'KITE508', latOffset: 0.0562, lonOffset: 0.159, altitudeFeet: 6800, heading: 140 },
-  { id: 'demo-3', callsign: 'WAVE316', latOffset: -0.1118, lonOffset: -0.169, altitudeFeet: 21500, heading: 308 },
+  { id: 'demo-1', callsign: 'NOVA241', latOffset: 0.1002, lonOffset: -0.151, altitudeFeet: 12400, heading: 65, verticalRateMps: 7.6 },
+  { id: 'demo-2', callsign: 'KITE508', latOffset: 0.0562, lonOffset: 0.159, altitudeFeet: 6800, heading: 140, verticalRateMps: -4.5 },
+  { id: 'demo-3', callsign: 'WAVE316', latOffset: -0.1118, lonOffset: -0.169, altitudeFeet: 21500, heading: 308, verticalRateMps: 0.2 },
   { id: 'demo-4', callsign: 'LUMA082', latOffset: -0.1018, lonOffset: 0.166, altitudeFeet: 3250, heading: 225 },
   { id: 'demo-5', callsign: 'ORBT620', latOffset: 0.1602, lonOffset: 0.053, altitudeFeet: 17400, heading: 12 },
   { id: 'demo-6', callsign: 'AERO305', latOffset: 0.31, lonOffset: -0.25, altitudeFeet: 28500, heading: 185 },
@@ -112,6 +112,8 @@ const mapSource = document.querySelector('#map-source');
 const number = new Intl.NumberFormat('en-US');
 const distanceNumber = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const cardinalDirections = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const metersPerFoot = 0.3048;
+const levelRateMps = 100 * metersPerFoot / 60;
 const earthRadiusKm = 6371.0088;
 const radians = Math.PI / 180;
 const kmPerLatitudeDegree = earthRadiusKm * radians;
@@ -371,9 +373,11 @@ function drawMap() {
   if (!markerDetails.hidden) {
     const { x, y } = points[selectedIndex];
     const left = Math.max(8, Math.min(x - markerDetails.offsetWidth / 2, view.width - markerDetails.offsetWidth - 8));
-    const above = y - markerDetails.offsetHeight - 28;
+    const height = markerDetails.offsetHeight;
+    const above = y - height - 28;
+    const top = above >= 8 ? above : Math.min(y + 45, Math.max(8, view.height - height - 8));
     markerDetails.style.left = `${left}px`;
-    markerDetails.style.top = `${above >= 8 ? above : y + 45}px`;
+    markerDetails.style.top = `${top}px`;
   }
 
   const scaleKm = [1, 2, 5, 10, 20, 50].findLast((km) => km * scale / kmPerLatitudeDegree <= 115) ?? 0.5;
@@ -416,8 +420,14 @@ function changeZoom(factor, x = view.width / 2, y = view.height / 2) {
 function altitudeText({ altitudeFeet }) {
   if (!Number.isFinite(altitudeFeet)) return 'Unavailable';
   if (!altitudeMeters.checked) return `${number.format(altitudeFeet)} ft`;
-  const meters = Math.round(altitudeFeet * 0.3048) || 0;
+  const meters = Math.round(altitudeFeet * metersPerFoot) || 0;
   return `${number.format(meters)} m`;
+}
+
+function verticalMotionText(rate) {
+  if (!Number.isFinite(rate)) return 'Unknown';
+  if (Math.abs(rate) <= levelRateMps) return 'Approximately level';
+  return rate > 0 ? 'Climbing' : 'Descending';
 }
 
 function renderAltitudeChart(aircraft) {
@@ -453,11 +463,13 @@ function updateSelection(aircraft) {
   const track = aircraft.heading;
   const trackText = track === null ? 'Unavailable' : `${number.format(track)}°`;
   const cardinal = track === null ? '' : travelDirection(track);
+  const verticalMotion = verticalMotionText(aircraft.verticalRateMps);
   aircraftDetails.innerHTML = `
     <p class="detail-callsign"></p>
     <dl class="metrics">
       <div><dt>${icon('altitude')}Altitude</dt><dd></dd></div>
       <div><dt>${icon('direction')}Track</dt><dd></dd></div>
+      <div class="vertical-motion"><dt>Vertical motion</dt><dd></dd></div>
     </dl>`;
   aircraftDetails.querySelector('.detail-callsign').textContent = aircraft.callsign;
   if (aircraft.onGround) {
@@ -466,19 +478,25 @@ function updateSelection(aircraft) {
     status.textContent = 'On ground';
     aircraftDetails.querySelector('.detail-callsign').after(status);
   }
-  const [altitudeValue, trackValue] = aircraftDetails.querySelectorAll('dd');
+  const [altitudeValue, trackValue, verticalMotionValue] = aircraftDetails.querySelectorAll('dd');
   altitudeValue.textContent = altitudeText(aircraft);
   trackValue.textContent = trackText;
+  verticalMotionValue.textContent = verticalMotion;
   if (cardinal) {
     const label = document.createElement('small');
     label.textContent = ` ${cardinal}`;
     trackValue.append(label);
   }
-  markerDetails.innerHTML = '<strong></strong><span>Altitude <b></b></span><span>Track <b></b></span>';
+  markerDetails.innerHTML = `
+    <strong></strong>
+    <span>Altitude <b></b></span>
+    <span>Track <b></b></span>
+    <span class="popup-vertical-motion">Vertical motion <b></b></span>`;
   markerDetails.querySelector('strong').textContent = aircraft.onGround ? `${aircraft.callsign} · On ground` : aircraft.callsign;
-  const [popupAltitude, popupTrack] = markerDetails.querySelectorAll('b');
+  const [popupAltitude, popupTrack, popupVerticalMotion] = markerDetails.querySelectorAll('b');
   popupAltitude.textContent = altitudeText(aircraft);
   popupTrack.textContent = trackText;
+  popupVerticalMotion.textContent = verticalMotion;
 }
 
 function selectAircraft(aircraft) {
@@ -602,6 +620,7 @@ function updateLiveStatus() {
 function updateRefreshNotice() {
   if (currentRequest) return;
   const messages = [];
+  const needsVerticalRateUpdate = lastSnapshot?.needsVerticalRateUpdate;
   if (offline) messages.push('Start the local server to refresh live aircraft.');
   if (refreshFailure) {
     messages.push('Refresh failed.', lastSnapshot ? 'Showing the last successful snapshot.' : 'Still in Demo mode.', refreshFailure);
@@ -609,7 +628,10 @@ function updateRefreshNotice() {
   if (lastSnapshot && lastSnapshot.radiusKm < radiusKm) {
     messages.push(`${lastSnapshot.radiusKm} km loaded. Click Refresh for ${radiusKm} km.`);
   }
-  setNotice(refreshStatus, messages.join(' '), Boolean(refreshFailure));
+  if (needsVerticalRateUpdate) {
+    messages.push('Vertical motion needs the updated server. Stop it with Control-C, then run python3 server.py again.');
+  }
+  setNotice(refreshStatus, messages.join(' '), Boolean(refreshFailure || needsVerticalRateUpdate));
 }
 
 function changeRadius() {
@@ -664,6 +686,8 @@ async function refreshAircraft() {
       updatedAt: new Date(),
       radiusKm: requestedRadius,
       aircraft: payload.aircraft,
+      needsVerticalRateUpdate: payload.aircraft.length > 0
+        && payload.aircraft.every((plane) => !Object.hasOwn(plane, 'verticalRateMps')),
     };
     refreshFailure = '';
     renderCurrentAircraft();
