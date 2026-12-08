@@ -59,6 +59,12 @@
         <button id="replay-mode" class="data-button" type="button" aria-pressed="false" aria-controls="replay-controls">Replay demo</button>
         <button id="use-demo" class="data-button" type="button" hidden>Use demo</button>
       </div>
+      <div id="recording-controls" class="recording-controls" role="group" aria-label="OpenSky recording" hidden>
+        <button id="start-recording" class="data-button" type="button">Start recording</button>
+        <button id="stop-recording" class="data-button" type="button" hidden>Stop recording</button>
+        <button id="replay-recording" class="data-button" type="button" aria-pressed="false" aria-controls="replay-controls" hidden>Replay recording</button>
+        <p id="recording-status" class="notice" role="status" aria-atomic="true"></p>
+      </div>
       <details id="custom-center" class="custom-center">
         <summary>Custom coordinates</summary>
         <form id="custom-center-form" class="custom-center-form" novalidate>
@@ -97,7 +103,11 @@
           <button id="replay-playback" class="data-button" type="button">Play</button>
           <label for="replay-time" class="screen-reader-only">Replay time</label>
           <input id="replay-time" type="range" min="0" max="600" step="1" value="0" aria-valuetext="0:00 of 10:00">
-          <span class="replay-timing"><span id="replay-elapsed">0:00</span> / 10:00 <span class="replay-speed" aria-label="10 times speed">10×</span></span>
+          <span class="replay-timing"><span id="replay-elapsed">0:00</span> / <span id="replay-duration">10:00</span> <span class="replay-speed" aria-label="10 times speed">10×</span></span>
+          <div id="replay-coverage" class="replay-coverage" hidden>
+            <p id="replay-range"></p>
+            <p id="replay-gaps"></p>
+          </div>
         </div>
         <div class="map-frame">
           <div id="map" class="map" role="region" aria-label="Interactive map of New York City" aria-describedby="map-radius map-instructions" tabindex="0">
@@ -190,7 +200,7 @@
                 <canvas id="replay-altitude-canvas" aria-hidden="true"></canvas>
                 <input id="replay-altitude-time" class="screen-reader-only" type="range" min="0" max="600" step="1" value="0" aria-label="Seek replay on altitude chart">
               </div>
-              <div class="replay-altitude-times" aria-hidden="true"><span>0:00</span><span>5:00</span><span>10:00</span></div>
+              <div class="replay-altitude-times" aria-hidden="true"><span>0:00</span><span id="replay-altitude-mid">5:00</span><span id="replay-altitude-end">10:00</span></div>
             </div>
             <p id="replay-altitude-missing" class="empty-details" hidden>Altitude is unavailable for this aircraft.</p>
           </section>

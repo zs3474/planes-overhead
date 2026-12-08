@@ -66,6 +66,10 @@ h1, h2, h3, p { margin: 0; }
 h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 720; letter-spacing: -.065em; }
 .intro p { margin-top: .85rem; color: var(--muted); font-size: 1.06rem; line-height: 1.5; }
 .data-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .55rem; }
+.recording-controls { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.recording-controls[hidden] { display: none; }
+#stop-recording { border-color: #a47144; color: #ffcf87; }
+#replay-recording[aria-pressed="true"] { border-color: #478a7e; background: #1b403f; color: var(--mint); }
 .select-control { position: relative; display: grid; gap: .3rem; color: var(--muted); font-size: .875rem; }
 .select-control::after {
   content: '';
@@ -171,6 +175,8 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .replay-timing { color: var(--muted); font: 600 .76rem var(--mono); white-space: nowrap; }
 #replay-elapsed { color: var(--text); }
 .replay-speed { margin-inline-start: .35rem; color: var(--mint); }
+.replay-coverage { grid-column: 1 / -1; color: var(--muted); font: .75rem/1.55 var(--mono); }
+#replay-gaps { color: #ffcf87; }
 .map-frame { position: relative; isolation: isolate; }
 .map-area-search {
   position: absolute;

@@ -34,6 +34,16 @@ If the page asks for an updated server, stop the running process with **Control-
 
 If a refresh fails after live data loaded, the badge changes to **Older live data**. The map keeps the last successful snapshot and its timestamps until a refresh succeeds or you change locations or choose **Use demo**. If the first refresh fails, the page stays in Demo mode. You can also double-click `index.html` in Finder for an offline demo.
 
+## Record and replay a live aircraft
+
+1. Restart the local server with `python3 server.py`, reload the page, and click **Refresh**. Once the badge reads **Live data**, select a plane on the map or in the aircraft list.
+2. Click **Start recording** and keep the tab open. The app checks OpenSky immediately, then about every 30 seconds for up to 10 minutes. It counts only new valid position timestamps for the selected aircraft, even after it leaves the search radius. When you see at least **2 observations**, click **Stop recording** and **Replay recording**.
+3. Compare the first and last observations by dragging the timeline or using **Home** and **End**. Click a dot on **Replay altitude** to jump to the same position on the map. Arrow keys on either control step between recorded observations. The chart and marker use the same timestamp, and the trail shortens as you go back.
+
+**OpenSky replay** shows the time range from the first to the last saved observation. A missed poll or an interval over 45 seconds creates a coverage gap. The chart shades these intervals and the map leaves the position blank inside them. Missing altitude and track values stay blank. Recordings are held in the current tab, and starting a new recording replaces the previous one.
+
+The local server uses the same OpenSky connection as **Refresh**. If OpenSky returns a rate limit, recording stops, the server honors the retry delay, and any recording with two or more valid observations remains playable. [OpenSky API credit limits](https://openskynetwork.github.io/opensky-api/rest.html#api-credits)
+
 ## Replay fictional flights
 
 Select **Replay demo** to see 10 minutes of fictional flights around the selected location. Use **Play** and **Pause** to run the clock at 10× speed or drag **Replay time** to pause and jump to any second. Focus the slider and use the arrow keys to move one second at a time. Select a plane to see its altitude and track at that moment.

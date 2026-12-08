@@ -108,6 +108,10 @@ const replayControls = document.querySelector('#replay-controls');
 const replayPlayback = document.querySelector('#replay-playback');
 const replaySlider = document.querySelector('#replay-time');
 const replayElapsed = document.querySelector('#replay-elapsed');
+const replayDurationLabel = document.querySelector('#replay-duration');
+const replayCoverage = document.querySelector('#replay-coverage');
+const replayRange = document.querySelector('#replay-range');
+const replayGaps = document.querySelector('#replay-gaps');
 const replayAltitudeChart = document.querySelector('#replay-altitude-chart');
 const replayAltitudeGraph = document.querySelector('#replay-altitude-graph');
 const replayAltitudeCanvas = document.querySelector('#replay-altitude-canvas');
@@ -116,7 +120,14 @@ const replayAltitudeTime = document.querySelector('#replay-altitude-time');
 const replayAltitudeReading = document.querySelector('#replay-altitude-reading');
 const replayAltitudeHigh = document.querySelector('#replay-altitude-high');
 const replayAltitudeLow = document.querySelector('#replay-altitude-low');
+const replayAltitudeMid = document.querySelector('#replay-altitude-mid');
+const replayAltitudeEnd = document.querySelector('#replay-altitude-end');
 const replayAltitudeMissing = document.querySelector('#replay-altitude-missing');
+const recordingControls = document.querySelector('#recording-controls');
+const startRecordingButton = document.querySelector('#start-recording');
+const stopRecordingButton = document.querySelector('#stop-recording');
+const replayRecordingButton = document.querySelector('#replay-recording');
+const recordingStatus = document.querySelector('#recording-status');
 const locationButton = document.querySelector('#use-location');
 const modeBadge = document.querySelector('#mode-badge');
 const modeLabel = document.querySelector('#mode-label');
@@ -156,12 +167,16 @@ const kmPerLatitudeDegree = earthRadiusKm * radians;
 const minZoom = 0.75;
 const maxZoom = 4;
 const narrowLayout = window.matchMedia('(max-width: 49rem)');
-const replayDuration = Number(replaySlider.max);
+const demoReplayDuration = Number(replaySlider.max);
 const replaySpeed = 10;
 const replayPlotInset = 8;
+const recordingDuration = 600_000;
+const recordingInterval = 30_000;
+const gapThreshold = recordingInterval / 1000 + 15;
 
 if (!cities[citySelect.value]) citySelect.value = 'new-york';
 let activeLocation = cities[citySelect.value];
+let activeMapKey;
 let radiusKm = Number(radiusSelect.value);
 let radiusOutline;
 let radiusExtent;
@@ -176,6 +191,10 @@ let refreshFailure = '';
 let currentRequest = null;
 let locationRequest = null;
 let replayTracks = null;
+let replayDuration = demoReplayDuration;
+let recording = null;
+let replayRecording = null;
+let replayPreviousLocation;
 let replaySecond = 0;
 let replaySelectedId;
 let replayFrame = null;
@@ -353,18 +372,19 @@ function drawRadar(center, scale) {
 }
 
 function drawReplayTrail(scale) {
-  const track = replayTracks?.get(selectedAircraft?.id);
+  const track = replayTracks?.get(replayRecording ? replaySelectedId : selectedAircraft?.id);
   if (!track || replaySecond === 0) return;
 
   const maxJump = 180 * scale * longitudeFactor;
-  let previous = project(track[0].lat, track[0].lon, scale);
+  let previous;
   ctx.save();
   ctx.beginPath();
-  ctx.moveTo(previous.x, previous.y);
-  for (let second = 1; second <= replaySecond; second += 1) {
-    const { lat, lon } = track[second];
+  for (let second = 0; second <= replaySecond; second += 1) {
+    const sample = track[second];
+    if (!sample) continue;
+    const { lat, lon } = sample;
     const point = project(lat, lon, scale);
-    if (Math.abs(point.x - previous.x) > maxJump) ctx.moveTo(point.x, point.y);
+    if (!previous || sample.gapBefore || Math.abs(point.x - previous.x) > maxJump) ctx.moveTo(point.x, point.y);
     else ctx.lineTo(point.x, point.y);
     previous = point;
   }
@@ -466,7 +486,7 @@ function mapCenterChanged() {
 }
 
 function updateAreaSearchButton() {
-  searchAreaButton.hidden = offline || !mapCenterChanged();
+  searchAreaButton.hidden = offline || Boolean(replayRecording) || !mapCenterChanged();
   searchAreaButton.disabled = Boolean(currentRequest);
 }
 
@@ -475,6 +495,12 @@ function requestDraw() {
 }
 
 function moveCenter(lat, lon) {
+  if (replayRecording) {
+    view.lat = Math.max(-90, Math.min(90, lat));
+    view.lon = wrapLongitude(lon);
+    requestDraw();
+    return;
+  }
   // Keep the view within the region around the selected location.
   const latitudeLimit = Math.max(0.34, radiusExtent.lat);
   const longitudeLimit = Math.max(0.58, radiusExtent.lon);
@@ -500,7 +526,7 @@ function changeZoom(factor, x = view.width / 2, y = view.height / 2) {
 }
 
 function altitudeText({ altitudeFeet }) {
-  if (!Number.isFinite(altitudeFeet)) return 'Unavailable';
+  if (!Number.isFinite(altitudeFeet)) return replayRecording ? '' : 'Unavailable';
   if (!altitudeMeters.checked) return `${number.format(altitudeFeet)} ft`;
   const meters = Math.round(altitudeFeet * metersPerFoot) || 0;
   return `${number.format(meters)} m`;
@@ -535,7 +561,10 @@ function renderReplayAltitudeChart() {
   if (!track) return;
 
   const factor = altitudeMeters.checked ? metersPerFoot : 1;
-  const altitudes = track.map(({ altitudeFeet }) => Number.isFinite(altitudeFeet) ? altitudeFeet * factor : null);
+  const altitudes = track.map((sample) => {
+    if (!sample) return undefined;
+    return Number.isFinite(sample.altitudeFeet) ? sample.altitudeFeet * factor : null;
+  });
   const reported = altitudes.filter(Number.isFinite);
   replayAltitudeGraph.hidden = !reported.length;
   replayAltitudeMissing.hidden = Boolean(reported.length);
@@ -545,10 +574,11 @@ function renderReplayAltitudeChart() {
   }
 
   const time = formatReplayTime(replaySecond);
-  const altitude = altitudeText(track[replaySecond]);
-  replayAltitudeReading.textContent = `${time} · ${altitude}`;
+  const sample = track[replaySecond];
+  const altitude = sample ? altitudeText(sample) : '';
+  replayAltitudeReading.textContent = altitude ? `${time} · ${altitude}` : time;
   replayAltitudeTime.value = replaySecond;
-  replayAltitudeTime.setAttribute('aria-valuetext', `${time} of ${formatReplayTime(replayDuration)}, altitude ${altitude}`);
+  replayAltitudeTime.setAttribute('aria-valuetext', `${time} of ${formatReplayTime(replayDuration)}${altitude ? `, altitude ${altitude}` : ''}`);
 
   const unit = altitudeMeters.checked ? 'm' : 'ft';
   const step = altitudeMeters.checked ? 500 : 1000;
@@ -556,10 +586,10 @@ function renderReplayAltitudeChart() {
   const high = Math.max(low + step, Math.ceil(Math.max(...reported) / step) * step);
   replayAltitudeHigh.textContent = `${number.format(high)} ${unit}`;
   replayAltitudeLow.textContent = `${number.format(low)} ${unit}`;
-  drawReplayAltitude(altitudes, low, high);
+  drawReplayAltitude(track, altitudes, low, high);
 }
 
-function drawReplayAltitude(altitudes, low, high) {
+function drawReplayAltitude(track, altitudes, low, high) {
   const { width, height } = replayAltitudeCanvas.getBoundingClientRect();
   const ratio = window.devicePixelRatio || 1;
   const pixelWidth = Math.round(width * ratio);
@@ -577,6 +607,15 @@ function drawReplayAltitude(altitudes, low, high) {
   const yAt = (altitude) => bottom - (bottom - top) * (altitude - low) / (high - low);
   plot.setTransform(ratio, 0, 0, ratio, 0, 0);
   plot.clearRect(0, 0, width, height);
+  if (replayRecording) {
+    plot.fillStyle = '#d99e5336';
+    let previousSecond = 0;
+    track.forEach((sample, second) => {
+      if (!sample) return;
+      if (sample.gapBefore) plot.fillRect(xAt(previousSecond), top, xAt(second) - xAt(previousSecond), bottom - top);
+      previousSecond = second;
+    });
+  }
   plot.beginPath();
   for (const y of [top, (top + bottom) / 2, bottom]) {
     plot.moveTo(left, y);
@@ -589,8 +628,9 @@ function drawReplayAltitude(altitudes, low, high) {
   plot.beginPath();
   let connected = false;
   for (const [second, altitude] of altitudes.entries()) {
+    if (altitude === undefined) continue;
     if (altitude !== null) {
-      if (connected) plot.lineTo(xAt(second), yAt(altitude));
+      if (connected && !track[second].gapBefore) plot.lineTo(xAt(second), yAt(altitude));
       else plot.moveTo(xAt(second), yAt(altitude));
     }
     connected = altitude !== null;
@@ -598,6 +638,15 @@ function drawReplayAltitude(altitudes, low, high) {
   plot.strokeStyle = '#65f0cb';
   plot.lineWidth = 2;
   plot.stroke();
+  if (replayRecording) {
+    plot.fillStyle = '#65f0cb';
+    altitudes.forEach((value, second) => {
+      if (!Number.isFinite(value)) return;
+      plot.beginPath();
+      plot.arc(xAt(second), yAt(value), 2.5, 0, 2 * Math.PI);
+      plot.fill();
+    });
+  }
 
   const x = xAt(replaySecond);
   plot.beginPath();
@@ -608,7 +657,7 @@ function drawReplayAltitude(altitudes, low, high) {
   plot.stroke();
 
   const altitude = altitudes[replaySecond];
-  if (altitude === null) return;
+  if (!Number.isFinite(altitude)) return;
   plot.beginPath();
   plot.arc(x, yAt(altitude), 4.5, 0, 2 * Math.PI);
   plot.fillStyle = '#f1f5fa';
@@ -619,6 +668,7 @@ function updateSelection(aircraft) {
   selectedAircraft = aircraft;
   if (replayTracks && aircraft) replaySelectedId = aircraft.id;
   renderReplayAltitudeChart();
+  updateRecordingControls();
   for (const button of document.querySelectorAll('[data-aircraft-id]')) {
     button.setAttribute('aria-pressed', String(button.dataset.aircraftId === aircraft?.id));
   }
@@ -626,7 +676,9 @@ function updateSelection(aircraft) {
     const message = document.createElement('p');
     message.className = 'empty-details';
     const replaySelection = replayTracks?.get(replaySelectedId)?.[replaySecond];
-    if (replaySelection) {
+    if (replayRecording) {
+      message.textContent = `No recorded position for ${replayRecording.callsign} at this time.`;
+    } else if (replaySelection) {
       message.textContent = hideGround.checked && replaySelection.onGround
         ? `${replaySelection.callsign} is hidden by the ground filter.`
         : `${replaySelection.callsign} is outside the selected radius at this time.`;
@@ -640,7 +692,7 @@ function updateSelection(aircraft) {
     return;
   }
   const track = aircraft.heading;
-  const trackText = track === null ? 'Unavailable' : `${number.format(track)}°`;
+  const trackText = track === null ? (replayRecording ? '' : 'Unavailable') : `${number.format(track)}°`;
   const cardinal = track === null ? '' : travelDirection(track);
   const verticalMotion = verticalMotionText(aircraft.verticalRateMps);
   aircraftDetails.innerHTML = `
@@ -681,11 +733,15 @@ function updateSelection(aircraft) {
 function selectAircraft(aircraft) {
   showMarkerDetails = true;
   if (selectedAircraft !== aircraft) updateSelection(aircraft);
+  keepAircraftOnMap(aircraft);
+  requestDraw();
+}
+
+function keepAircraftOnMap(aircraft) {
   const { x, y } = project(aircraft.lat, aircraft.lon);
   if (view.width && (x < 42 || x > view.width - 48 || y < 42 || y > view.height - 60)) {
     moveCenter(aircraft.lat, aircraft.lon);
   }
-  requestDraw();
 }
 
 function createAircraftControls(id) {
@@ -731,7 +787,7 @@ function renderAircraft(aircraft) {
   document.querySelector('#aircraft-title').textContent = replay ? 'Replay aircraft' : live ? 'Nearby aircraft' : 'Demo aircraft';
   document.querySelector('#aircraft-count').textContent = `${aircraft.length} shown`;
   renderAltitudeChart(aircraft);
-  aircraftList.setAttribute('aria-label', live ? 'Nearby aircraft, nearest first' : 'Fictional aircraft, nearest first');
+  aircraftList.setAttribute('aria-label', replayRecording ? 'Recorded aircraft' : live ? 'Nearby aircraft, nearest first' : 'Fictional aircraft, nearest first');
 
   aircraft.forEach((flight, index) => {
     const existing = previous.get(flight.id);
@@ -781,6 +837,126 @@ function formatSnapshotTime(date) {
   }).format(date);
 }
 
+function updateRecordingControls() {
+  const live = !offline && !replayTracks && Boolean(lastSnapshot);
+  const active = Boolean(recording?.active);
+  const ready = !active && recording?.observations.length >= 2;
+  recordingControls.hidden = !live && !recording;
+  startRecordingButton.hidden = !live || active;
+  startRecordingButton.disabled = !/^[0-9a-f]{6}$/.test(selectedAircraft?.id) || Boolean(currentRequest);
+  stopRecordingButton.hidden = !active;
+  replayRecordingButton.hidden = !ready;
+  replayRecordingButton.disabled = Boolean(currentRequest);
+  if (!recording) return;
+
+  const count = recording.observations.length;
+  const phase = active ? 'Recording' : 'Recording stopped for';
+  const summary = `${phase} ${recording.callsign} · ${count} ${count === 1 ? 'observation' : 'observations'}.`;
+  setNotice(recordingStatus, `${summary} ${recording.message}`.trim(), recording.error);
+}
+
+function stopRecording(message, error = false) {
+  if (!recording?.active) return;
+  recording.active = false;
+  clearTimeout(recording.nextPoll);
+  clearTimeout(recording.endTimer);
+  recording.controller?.abort();
+  const eligibility = recording.observations.length < 2 ? ' Replay needs at least two valid positions.' : '';
+  recording.message = `${message}${eligibility}`;
+  recording.error = error;
+  updateRecordingControls();
+  if (document.activeElement === stopRecordingButton) {
+    const nextButton = replayRecordingButton.hidden ? startRecordingButton : replayRecordingButton;
+    if (!nextButton.hidden) nextButton.focus();
+  }
+}
+
+function saveObservation(session, observation) {
+  const last = session.observations.at(-1);
+  if (!observation || observation.id !== session.id || !Number.isInteger(observation.positionTime)
+      || !Number.isFinite(observation.lat) || !Number.isFinite(observation.lon)
+      || Math.abs(observation.lat) > 90 || Math.abs(observation.lon) > 180
+      || observation.positionTime <= (last?.positionTime ?? 0)) return false;
+
+  const first = session.observations[0]?.positionTime ?? observation.positionTime;
+  if (observation.positionTime - first > recordingDuration / 1000) return false;
+  const gapBefore = Boolean(last && (session.missed || observation.positionTime - last.positionTime > gapThreshold));
+  session.observations.push({
+    ...observation,
+    altitudeFeet: Number.isFinite(observation.altitudeFeet) ? observation.altitudeFeet : null,
+    heading: Number.isFinite(observation.heading) ? observation.heading : null,
+    gapBefore,
+  });
+  session.missed = false;
+  return true;
+}
+
+async function pollRecording(session) {
+  if (!session.active) return;
+  if (performance.now() >= session.deadline) {
+    stopRecording('Reached the 10-minute limit.');
+    return;
+  }
+  const controller = new AbortController();
+  session.controller = controller;
+  try {
+    const response = await fetch(`/api/aircraft/observation?${new URLSearchParams({ icao24: session.id })}`, {
+      cache: 'no-store', signal: controller.signal,
+    });
+    if (!session.active) return;
+    if (response.status === 404) {
+      stopRecording('Restart the local server with python3 server.py to use OpenSky recording.', true);
+      return;
+    }
+    const payload = await response.json();
+    if (!session.active) return;
+    if (response.status === 429) {
+      stopRecording(payload.error || 'OpenSky’s request limit was reached.', true);
+      return;
+    }
+    if (!response.ok) throw new Error(payload.error || 'Couldn’t fetch an OpenSky observation.');
+    if (payload.source !== 'OpenSky Network' || !Object.hasOwn(payload, 'observation')) {
+      throw new Error('The local server returned an unreadable OpenSky observation.');
+    }
+    if (performance.now() >= session.deadline) {
+      stopRecording('Reached the 10-minute limit.');
+      return;
+    }
+    const saved = saveObservation(session, payload.observation);
+    session.missed = !saved;
+    session.message = saved ? 'Checking OpenSky about every 30 seconds.' : 'No new position from OpenSky. Checking again in 30 seconds.';
+    session.error = false;
+  } catch (error) {
+    if (!session.active) return;
+    session.missed = true;
+    const reason = error instanceof TypeError ? 'Couldn’t reach the local server.' : error.message;
+    session.message = `${reason} Checking again in 30 seconds.`;
+    session.error = true;
+  } finally {
+    session.controller = null;
+    if (session.active) {
+      session.nextPoll = setTimeout(() => pollRecording(session), recordingInterval);
+      updateRecordingControls();
+    }
+  }
+}
+
+function startRecording() {
+  if (offline || replayTracks || !lastSnapshot || currentRequest || recording?.active
+      || !/^[0-9a-f]{6}$/.test(selectedAircraft?.id)) return;
+  const session = {
+    id: selectedAircraft.id, callsign: selectedAircraft.callsign,
+    location: activeLocation, mapKey: activeMapKey,
+    active: true, deadline: performance.now() + recordingDuration, observations: [],
+    missed: false, error: false, message: 'Waiting for the first OpenSky position.',
+  };
+  recording = session;
+  session.endTimer = setTimeout(() => stopRecording('Reached the 10-minute limit.'), recordingDuration);
+  updateRecordingControls();
+  stopRecordingButton.focus();
+  pollRecording(session);
+}
+
 function demoSnapshot() {
   return demoAircraft.map(({ latOffset, lonOffset, ...sample }) => ({
     ...sample,
@@ -820,9 +996,9 @@ function renderCurrentAircraft() {
     ? Array.from(replayTracks.values(), (track) => track[replaySecond])
     : lastSnapshot?.aircraft ?? demoSnapshot();
   const visibleAircraft = aircraft
-    .filter((plane) => !hideGround.checked || !plane.onGround)
+    .filter((plane) => plane && (replayRecording || !hideGround.checked || !plane.onGround))
     .map((plane) => ({ ...plane, distanceKm: distanceFromLocation(plane) }))
-    .filter((plane) => plane.distanceKm <= radiusKm)
+    .filter((plane) => replayRecording || plane.distanceKm <= radiusKm)
     .sort((a, b) => a.distanceKm - b.distanceKm || a.callsign.localeCompare(b.callsign));
   renderAircraft(visibleAircraft);
 }
@@ -833,21 +1009,58 @@ function formatReplayTime(second) {
   return `${minutes}:${seconds}`;
 }
 
-function seekReplay(second) {
+function resolveReplaySecond(second, playing, snapDistance) {
+  if (!replayRecording) return second;
+  const { observations } = replayRecording;
+  const start = observations[0].positionTime;
+  const nextIndex = observations.findIndex(({ positionTime }) => positionTime >= start + second);
+  const next = observations[nextIndex];
+  const nextSecond = next.positionTime - start;
+  if (nextSecond === second) return second;
+  const previousSecond = observations[nextIndex - 1].positionTime - start;
+  if (playing) return next.gapBefore ? second : previousSecond;
+  const closest = nextSecond - second < second - previousSecond ? nextSecond : previousSecond;
+  // A chart point can fall between screen pixels, even at an observation beside a gap.
+  return next.gapBefore && Math.abs(second - closest) > snapDistance ? second : closest;
+}
+
+function seekReplay(second, { playing = false, snapDistance = 0 } = {}) {
+  second = resolveReplaySecond(second, playing, snapDistance);
+  if (playing && second === replaySecond) return;
   replaySecond = second;
   const time = formatReplayTime(second);
   replaySlider.value = second;
-  replaySlider.setAttribute('aria-valuetext', `${time} of 10:00`);
+  replaySlider.setAttribute('aria-valuetext', `${time} of ${formatReplayTime(replayDuration)}`);
   replayElapsed.textContent = time;
   renderCurrentAircraft();
+  if (replayRecording && selectedAircraft) keepAircraftOnMap(selectedAircraft);
   if (nextFrame !== null) cancelAnimationFrame(nextFrame);
   drawMap();
 }
 
-function seekFromAltitudeChart(second) {
+function seekFromAltitudeChart(second, snapDistance = 0) {
   pauseReplay();
-  seekReplay(second);
+  seekReplay(second, { snapDistance });
   if (selectedAircraft) selectAircraft(selectedAircraft);
+}
+
+function stepRecordedReplay(event) {
+  if (!replayRecording) return;
+  const forwards = event.key === 'ArrowRight' || event.key === 'ArrowUp';
+  const backwards = event.key === 'ArrowLeft' || event.key === 'ArrowDown';
+  if (!forwards && !backwards) return;
+  event.preventDefault();
+  const track = replayTracks.get(replayRecording.id);
+  const next = forwards
+    ? track.findIndex((sample, index) => sample && index > replaySecond)
+    : track.findLastIndex((sample, index) => sample && index < replaySecond);
+  if (next < 0) return;
+  if (event.currentTarget === replayAltitudeTime) {
+    seekFromAltitudeChart(next);
+  } else {
+    pauseReplay();
+    seekReplay(next);
+  }
 }
 
 function pauseReplay() {
@@ -859,7 +1072,7 @@ function pauseReplay() {
 
 function advanceReplay(now) {
   const second = Math.min(replayDuration, Math.floor((now - replayStartedAt) * replaySpeed / 1000));
-  if (second > replaySecond) seekReplay(second);
+  if (second > replaySecond) seekReplay(second, { playing: true });
   if (second === replayDuration) pauseReplay();
   else replayFrame = requestAnimationFrame(advanceReplay);
 }
@@ -876,14 +1089,50 @@ function toggleReplayPlayback() {
   replayFrame = requestAnimationFrame(advanceReplay);
 }
 
-function setReplayMode(enabled) {
+function setReplayMode(mode) {
   pauseReplay();
-  replayControls.hidden = !enabled;
-  replayModeButton.setAttribute('aria-pressed', String(enabled));
-  replayTracks = enabled ? buildReplayTracks() : null;
+  if (replayPreviousLocation) {
+    applyLocation(replayPreviousLocation.location, replayPreviousLocation.mapKey);
+    replayPreviousLocation = undefined;
+  }
+  replayRecording = mode === 'recorded' ? recording : null;
+  replayControls.hidden = !mode;
+  replayCoverage.hidden = !replayRecording;
+  replayModeButton.setAttribute('aria-pressed', String(mode === 'demo'));
+  replayRecordingButton.setAttribute('aria-pressed', String(Boolean(replayRecording)));
+  replayDuration = demoReplayDuration;
+  replayTracks = null;
   replaySelectedId = undefined;
-  if (enabled) {
-    resetMap();
+  if (replayRecording) {
+    replayPreviousLocation = { location: activeLocation, mapKey: activeMapKey };
+    applyLocation(replayRecording.location, replayRecording.mapKey, true);
+    const observations = replayRecording.observations;
+    const start = observations[0].positionTime;
+    const end = observations.at(-1).positionTime;
+    replayDuration = end - start;
+    const track = Array(replayDuration + 1).fill(null);
+    const gaps = [];
+    observations.forEach((sample, index) => {
+      const elapsed = sample.positionTime - start;
+      track[elapsed] = sample;
+      if (sample.gapBefore) {
+        gaps.push(`${formatReplayTime(observations[index - 1].positionTime - start)}–${formatReplayTime(elapsed)}`);
+      }
+    });
+    replaySelectedId = replayRecording.id;
+    replayTracks = new Map([[replaySelectedId, track]]);
+    replayRange.textContent = `${replayRecording.callsign} · ${formatSnapshotTime(new Date(start * 1000))} – ${formatSnapshotTime(new Date(end * 1000))}`;
+    replayGaps.textContent = gaps.length ? `Coverage gaps at ${gaps.join(', ')}` : 'No missed samples in the recorded range.';
+  } else if (mode === 'demo') {
+    replayTracks = buildReplayTracks();
+  }
+  replaySlider.max = replayDuration;
+  replayAltitudeTime.max = replayDuration;
+  replayDurationLabel.textContent = formatReplayTime(replayDuration);
+  replayAltitudeMid.textContent = formatReplayTime(Math.round(replayDuration / 2));
+  replayAltitudeEnd.textContent = formatReplayTime(replayDuration);
+  resetMap();
+  if (mode) {
     seekReplay(0);
   } else {
     renderCurrentAircraft();
@@ -898,6 +1147,7 @@ function updateAltitudeUnits() {
     value.textContent = aircraft.onGround ? 'On ground' : altitudeText(aircraft);
   });
   if (selectedAircraft) updateSelection(selectedAircraft);
+  else renderReplayAltitudeChart();
   requestDraw();
 }
 
@@ -906,7 +1156,7 @@ function updateLiveStatus() {
   const live = !replay && lastSnapshot !== null;
   const stale = live && Boolean(refreshFailure);
   modeBadge.classList.toggle('is-live', live && !stale);
-  modeLabel.textContent = replay ? 'Demo replay' : stale ? 'Older live data' : live ? 'Live data' : 'Demo mode';
+  modeLabel.textContent = replayRecording ? 'OpenSky replay' : replay ? 'Demo replay' : stale ? 'Older live data' : live ? 'Live data' : 'Demo mode';
   demoButton.hidden = !live;
   liveUpdate.hidden = !live;
   if (!live) return;
@@ -948,7 +1198,7 @@ function changeRadius() {
 
 async function refreshAircraft(searchedArea = null) {
   if (currentRequest || offline) return;
-  if (replayTracks) setReplayMode(false);
+  if (replayTracks) setReplayMode(null);
   const center = searchedArea ?? activeLocation;
   const cityId = center.areaLabel ? 'device' : citySelect.value;
   const requestedRadius = radiusKm;
@@ -961,6 +1211,7 @@ async function refreshAircraft(searchedArea = null) {
   currentRequest = controller;
   refreshButton.disabled = true;
   replayModeButton.disabled = true;
+  updateRecordingControls();
   updateAreaSearchButton();
   if (searchedArea) searchAreaButton.textContent = 'Searching…';
   demoButton.hidden = false;
@@ -1013,6 +1264,7 @@ async function refreshAircraft(searchedArea = null) {
       currentRequest = null;
       refreshButton.disabled = false;
       replayModeButton.disabled = false;
+      updateRecordingControls();
       if (searchedArea) searchAreaButton.textContent = 'Search this area';
       updateAreaSearchButton();
       updateLiveStatus();
@@ -1036,18 +1288,20 @@ function showDemo() {
   replayModeButton.disabled = false;
 }
 
-function applyLocation(location, mapKey) {
+function applyLocation(location, mapKey, useWorldMap = false) {
   activeLocation = location;
+  activeMapKey = mapKey;
   if (location.areaLabel) {
     coordinateOption.textContent = location.name;
     citySelect.add(coordinateOption);
     citySelect.value = coordinateOption.value;
   } else {
     coordinateOption.remove();
+    citySelect.value = mapKey;
   }
   longitudeFactor = Math.max(0.055, Math.cos(location.lat * Math.PI / 180));
   updateRadiusOutline();
-  const geography = cityMaps[mapKey];
+  const geography = useWorldMap ? undefined : cityMaps[mapKey];
   landPaths = geography ? geography.land.map((rings) => mapPath(rings, true)) : worldLandPaths();
   roadPath = mapPath(geography?.roads ?? [], false);
   mapSource.textContent = geography ? 'U.S. Census Bureau' : 'Natural Earth';
@@ -1067,6 +1321,7 @@ function applyLocation(location, mapKey) {
 }
 
 function showLocation(location, mapKey) {
+  if (replayRecording) setReplayMode(null);
   locationRequest = null;
   locationButton.disabled = false;
   applyLocation(location, mapKey);
@@ -1183,17 +1438,26 @@ hideGround.addEventListener('change', renderCurrentAircraft);
 altitudeUnits.addEventListener('change', updateAltitudeUnits);
 locationButton.addEventListener('click', useMyLocation);
 refreshButton.addEventListener('click', () => refreshAircraft());
-replayModeButton.addEventListener('click', () => setReplayMode(!replayTracks));
+replayModeButton.addEventListener('click', () => setReplayMode(replayTracks && !replayRecording ? null : 'demo'));
+startRecordingButton.addEventListener('click', startRecording);
+stopRecordingButton.addEventListener('click', () => stopRecording(''));
+replayRecordingButton.addEventListener('click', () => {
+  if (!recording?.active && recording?.observations.length >= 2) setReplayMode(replayRecording ? null : 'recorded');
+});
 replayPlayback.addEventListener('click', toggleReplayPlayback);
 replaySlider.addEventListener('input', () => {
   pauseReplay();
   seekReplay(replaySlider.valueAsNumber);
 });
+replaySlider.addEventListener('keydown', stepRecordedReplay);
+replayAltitudeTime.addEventListener('keydown', stepRecordedReplay);
 replayAltitudeTime.addEventListener('input', () => seekFromAltitudeChart(replayAltitudeTime.valueAsNumber));
 replayAltitudeCanvas.addEventListener('click', (event) => {
   const { left, width } = replayAltitudeCanvas.getBoundingClientRect();
-  const progress = (event.clientX - left - replayPlotInset) / (width - 2 * replayPlotInset);
-  seekFromAltitudeChart(Math.round(Math.max(0, Math.min(1, progress)) * replayDuration));
+  const plotWidth = width - 2 * replayPlotInset;
+  const progress = (event.clientX - left - replayPlotInset) / plotWidth;
+  const second = Math.round(Math.max(0, Math.min(1, progress)) * replayDuration);
+  seekFromAltitudeChart(second, 5 * replayDuration / plotWidth);
   if (narrowLayout.matches && selectedAircraft) map.scrollIntoView({ block: 'nearest' });
   else replayAltitudeTime.focus({ preventScroll: true });
 });

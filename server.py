@@ -38,9 +38,10 @@ FEET_PER_METER = 1 / 0.3048
 
 
 class OpenSkyError(Exception):
-    def __init__(self, status, message):
+    def __init__(self, status, message, retry_after=None):
         super().__init__(message)
         self.status = status
+        self.retry_after = retry_after
 
 
 class NoRedirects(HTTPRedirectHandler):
@@ -104,7 +105,7 @@ def distance_km(center, lat, lon):
     return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(min(1, a)))
 
 
-def aircraft_snapshot(payload, bounds, center, radius_km, include_ground=False):
+def state_payload(payload):
     timestamp = payload.get("time") if isinstance(payload, dict) else None
     if not finite_number(timestamp) or "states" not in payload:
         raise ValueError("Missing OpenSky snapshot fields")
@@ -113,35 +114,50 @@ def aircraft_snapshot(payload, bounds, center, radius_km, include_ground=False):
     if states is not None and not isinstance(states, list):
         raise ValueError("Invalid OpenSky state list")
 
+    return snapshot_at, states or []
+
+
+def aircraft_state(state, include_ground):
+    if not isinstance(state, list) or len(state) < 11:
+        return None
+    icao24, callsign, _, position_time, _, lon, lat, baro_altitude, on_ground, _, true_track = state[:11]
+    if (on_ground and not include_ground) or not (finite_number(lat) and finite_number(lon)):
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    # Extended state vectors identify airport vehicles and obstacles.
+    if len(state) > 17 and state[17] in (16, 17, 18, 19, 20):
+        return None
+    if not isinstance(icao24, str) or not re.fullmatch(r"[a-fA-F0-9]{6}", icao24):
+        return None
+    callsign = callsign.strip() if isinstance(callsign, str) else ""
+    vertical_rate = state[11] if len(state) > 11 else None
+    return {
+        "id": icao24.lower(),
+        "callsign": callsign or icao24.upper(),
+        "lat": lat,
+        "lon": lon,
+        "positionTime": position_time if type(position_time) is int and position_time > 0 else None,
+        "onGround": bool(on_ground),
+        "altitudeFeet": round(baro_altitude * FEET_PER_METER) if finite_number(baro_altitude) else None,
+        "verticalRateMps": vertical_rate if finite_number(vertical_rate) else None,
+        "heading": true_track % 360 if finite_number(true_track) else None,
+    }
+
+
+def aircraft_snapshot(payload, bounds, center, radius_km, include_ground=False):
+    snapshot_at, states = state_payload(payload)
     aircraft = []
-    for state in states or []:
-        if not isinstance(state, list) or len(state) < 11:
+    for state in states:
+        plane = aircraft_state(state, include_ground)
+        if plane is None:
             continue
-        icao24, callsign, _, _, _, lon, lat, baro_altitude, on_ground, _, true_track = state[:11]
-        vertical_rate = state[11] if len(state) > 11 else None
-        if (on_ground and not include_ground) or not (finite_number(lat) and finite_number(lon)):
-            continue
-        # Extended state vectors identify airport vehicles and obstacles.
-        if len(state) > 17 and state[17] in (16, 17, 18, 19, 20):
-            continue
+        lat, lon = plane["lat"], plane["lon"]
         if not (bounds["lamin"] <= lat <= bounds["lamax"] and bounds["lomin"] <= lon <= bounds["lomax"]):
             continue
         if distance_km(center, lat, lon) > radius_km:
             continue
-        if not isinstance(icao24, str) or not re.fullmatch(r"[a-fA-F0-9]{6}", icao24):
-            continue
-        callsign = callsign.strip() if isinstance(callsign, str) else ""
-        aircraft.append({
-            "id": icao24.lower(),
-            "callsign": callsign or icao24.upper(),
-            "lat": lat,
-            "lon": lon,
-            "onGround": bool(on_ground),
-            "altitudeFeet": round(baro_altitude * FEET_PER_METER) if finite_number(baro_altitude) else None,
-            "verticalRateMps": vertical_rate if finite_number(vertical_rate) else None,
-            # Preserve the existing response field for OpenSky's true track.
-            "heading": true_track % 360 if finite_number(true_track) else None,
-        })
+        aircraft.append(plane)
     return {"snapshotAt": snapshot_at, "aircraft": aircraft}
 
 
@@ -150,8 +166,8 @@ def upstream_error(error, *, token_request=False):
     retry_after = error.headers.get("X-Rate-Limit-Retry-After-Seconds") or error.headers.get("Retry-After", "")
     error.close()
     if status == 429:
-        wait = f" Try again in {retry_after} seconds." if re.fullmatch(r"\d{1,6}", retry_after) else " Try again later."
-        return OpenSkyError(429, "OpenSky’s request limit was reached." + wait)
+        delay = max(1, int(retry_after)) if re.fullmatch(r"\d{1,8}", retry_after) else 60
+        return OpenSkyError(429, f"OpenSky’s request limit was reached. Try again in {delay} seconds.", delay)
     if status in (401, 403) or (token_request and status == 400):
         return OpenSkyError(502, "OpenSky denied access. Check the server’s OpenSky API client settings.")
     return OpenSkyError(502, f"OpenSky returned HTTP {status}. Try again later.")
@@ -164,6 +180,8 @@ class OpenSkyClient:
         self.token = None
         self.token_expires_at = 0
         self.token_lock = Lock()
+        self.states_lock = Lock()
+        self.states_resume_at = 0
 
     def access_token(self, rejected_token=None):
         with self.token_lock:
@@ -186,31 +204,51 @@ class OpenSkyClient:
             self.token_expires_at = monotonic() + max(0, lifetime - 30 if finite_number(lifetime) else 0)
             return token
 
-    def fetch_states(self, bounds, token, include_ground):
+    def fetch_states(self, params, token):
         headers = {"Cache-Control": "no-cache"}
         if token:
             headers["Authorization"] = f"Bearer {token}"
-        params = {**bounds, "extended": 1} if include_ground else bounds
         return request_json(f"{STATES_URL}?{urlencode(params)}", headers=headers)
 
-    def snapshot(self, city, center, radius_km, include_ground=False):
+    def current_states(self, params):
         if bool(self.client_id) != bool(self.client_secret):
             raise OpenSkyError(503, "Set both OpenSky API client variables on the server, or leave both unset.")
+        with self.states_lock:
+            delay = math.ceil(self.states_resume_at - monotonic())
+            if delay > 0:
+                raise OpenSkyError(429, f"OpenSky’s request limit was reached. Try again in {delay} seconds.", delay)
+            try:
+                return self.request_states(params)
+            except OpenSkyError as error:
+                if error.status == 429:
+                    self.states_resume_at = monotonic() + error.retry_after
+                raise
+
+    def request_states(self, params):
         token = self.access_token() if self.client_id else None
-        snapshots = []
         try:
-            for bounds in search_boxes(center, radius_km):
-                try:
-                    payload = self.fetch_states(bounds, token, include_ground)
-                except HTTPError as error:
-                    if error.code != 401 or not token:
-                        raise
-                    error.close()
-                    token = self.access_token(rejected_token=token)
-                    payload = self.fetch_states(bounds, token, include_ground)
-                snapshots.append(aircraft_snapshot(payload, bounds, center, radius_km, include_ground))
+            try:
+                return self.fetch_states(params, token)
+            except HTTPError as error:
+                if error.code != 401 or not token:
+                    raise
+                error.close()
+                return self.fetch_states(params, self.access_token(rejected_token=token))
         except HTTPError as error:
             raise upstream_error(error) from None
+
+    def observation(self, icao24):
+        snapshot_at, states = state_payload(self.current_states({"icao24": icao24, "extended": 1}))
+        observation = next((plane for state in states if (plane := aircraft_state(state, True))
+                            and plane["id"] == icao24 and plane["positionTime"] is not None), None)
+        return {"source": "OpenSky Network", "snapshotAt": snapshot_at, "observation": observation}
+
+    def snapshot(self, city, center, radius_km, include_ground=False):
+        snapshots = []
+        for bounds in search_boxes(center, radius_km):
+            params = {**bounds, "extended": 1} if include_ground else bounds
+            payload = self.current_states(params)
+            snapshots.append(aircraft_snapshot(payload, bounds, center, radius_km, include_ground))
         aircraft = {plane["id"]: plane for snapshot in snapshots for plane in snapshot["aircraft"]}
         return {
             "source": "OpenSky Network",
@@ -243,6 +281,18 @@ class Handler(BaseHTTPRequestHandler):
     def send_json(self, status, payload):
         self.send_content(status, "application/json", json.dumps(payload).encode("utf-8"))
 
+    def send_opensky(self, fetch, *args):
+        try:
+            result = fetch(*args)
+        except OpenSkyError as error:
+            self.send_json(error.status, {"error": str(error), "retryAfterSeconds": error.retry_after})
+        except (TimeoutError, URLError):
+            self.send_json(502, {"error": "Couldn’t reach OpenSky. Check your internet connection and try again."})
+        except (ValueError, OverflowError, OSError):
+            self.send_json(502, {"error": "OpenSky returned an unreadable response. Try again later."})
+        else:
+            self.send_json(200, result)
+
     def serve_page(self, path):
         filename, content_type = PUBLIC_FILES[path]
         self.send_content(200, content_type, (ROOT / filename).read_bytes())
@@ -258,11 +308,18 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         if url.path in PUBLIC_FILES:
             self.serve_page(url.path)
-        elif url.path == "/api/aircraft":
+        elif url.path in ("/api/aircraft", "/api/aircraft/observation"):
             if self.headers.get("Sec-Fetch-Site") == "cross-site":
                 self.send_json(403, {"error": "Open the local Planes Overhead page to refresh."})
                 return
             query = parse_qs(url.query, keep_blank_values=True)
+            if url.path == "/api/aircraft/observation":
+                aircraft = query.get("icao24", [])
+                if len(aircraft) != 1 or not re.fullmatch(r"[a-f0-9]{6}", aircraft[0]):
+                    self.send_json(400, {"error": "Select a valid OpenSky aircraft to record."})
+                    return
+                self.send_opensky(self.server.opensky.observation, aircraft[0])
+                return
             cities = query.get("city", ["new-york"])
             if len(cities) != 1 or (cities[0] != "device" and cities[0] not in CITY_CENTERS):
                 self.send_json(400, {"error": "Choose a city or use your location."})
@@ -281,16 +338,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 self.send_json(400, {"error": "The location coordinates were invalid. Try locating again or pick a city."})
                 return
-            try:
-                snapshot = self.server.opensky.snapshot(city, center, int(radii[0]), include_ground=ground == ["1"])
-            except OpenSkyError as error:
-                self.send_json(error.status, {"error": str(error)})
-            except (TimeoutError, URLError):
-                self.send_json(502, {"error": "Couldn’t reach OpenSky. Check your internet connection and try again."})
-            except (ValueError, OverflowError, OSError):
-                self.send_json(502, {"error": "OpenSky returned an unreadable response. Try again later."})
-            else:
-                self.send_json(200, snapshot)
+            self.send_opensky(self.server.opensky.snapshot, city, center, int(radii[0]), ground == ["1"])
         else:
             self.send_error(404)
 
