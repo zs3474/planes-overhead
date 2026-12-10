@@ -97,6 +97,8 @@ const flightDetails = document.querySelector('.flight-details');
 const aircraftDetails = document.querySelector('#aircraft-details');
 const selectedPositionAge = document.querySelector('#selected-position-age');
 const positionAgeKey = document.querySelector('#position-age-key');
+const speedOverlay = document.querySelector('#speed-overlay');
+const speedLegend = document.querySelector('#speed-legend');
 const coordinates = document.querySelector('#map-coordinates');
 const scaleBar = document.querySelector('#scale');
 const scaleLabel = document.querySelector('#scale-label');
@@ -169,6 +171,8 @@ const levelRateMps = 100 * metersPerFoot / 60;
 const earthRadiusKm = 6371.0088;
 const radians = Math.PI / 180;
 const kmPerLatitudeDegree = earthRadiusKm * radians;
+const knotsPerMeterPerSecond = 3600 / 1852;
+const arrowPixelsPerKnot = 0.18;
 const olderPositionSeconds = 30;
 const minZoom = 0.75;
 const maxZoom = 4;
@@ -405,6 +409,45 @@ function drawReplayTrail(scale) {
   ctx.restore();
 }
 
+function drawSpeedArrows(points) {
+  if (!speedOverlay.checked) return;
+
+  ctx.save();
+  ctx.beginPath();
+  points.forEach(({ x, y }, index) => {
+    const { heading, groundSpeedMps } = aircraftInView[index];
+    const marker = markerLayer.children[index];
+    const moving = Number.isFinite(heading) && Number.isFinite(groundSpeedMps) && groundSpeedMps > 0;
+    const bearing = heading * radians;
+    const dx = Math.sin(bearing);
+    const dy = -Math.cos(bearing);
+    marker.classList.toggle('is-vector-south', moving && dy > 0.45);
+    if (marker.hidden || !moving) return;
+
+    const length = groundSpeedMps * (knotsPerMeterPerSecond * arrowPixelsPerKnot);
+    const startX = x + dx * 22;
+    const startY = y + dy * 22;
+    const endX = startX + dx * length;
+    const endY = startY + dy * length;
+    const head = Math.min(7, length * 0.6);
+    const wing = head * 0.6;
+    ctx.moveTo(startX, startY);
+    ctx.lineTo(endX, endY);
+    ctx.moveTo(endX - dx * head - dy * wing, endY - dy * head + dx * wing);
+    ctx.lineTo(endX, endY);
+    ctx.lineTo(endX - dx * head + dy * wing, endY - dy * head - dx * wing);
+  });
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#10212d';
+  ctx.stroke();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#9bc5ff';
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawPlaces(markerPoints) {
   const occupied = markerPoints.map(({ x, y }) => [x - 25, y - 22, x + 25, y + 43]);
   ctx.textAlign = 'center';
@@ -465,6 +508,7 @@ function drawMap() {
     button.hidden = x < 8 || x > view.width - 8 || y < 8 || y > view.height - 8;
   });
   drawPlaces(points);
+  drawSpeedArrows(points);
 
   const selectedIndex = aircraftInView.indexOf(selectedAircraft);
   markerDetails.hidden = !showMarkerDetails || selectedIndex === -1 || markerLayer.children[selectedIndex].hidden;
@@ -472,7 +516,8 @@ function drawMap() {
     const { x, y } = points[selectedIndex];
     const left = Math.max(8, Math.min(x - markerDetails.offsetWidth / 2, view.width - markerDetails.offsetWidth - 8));
     const height = markerDetails.offsetHeight;
-    const above = y - height - 28;
+    const labelAbove = speedOverlay.checked && markerLayer.children[selectedIndex].classList.contains('is-vector-south');
+    const above = y - height - (labelAbove ? 48 : 28);
     const top = above >= 8 ? above : Math.min(y + 45, Math.max(8, view.height - height - 8));
     markerDetails.style.left = `${left}px`;
     markerDetails.style.top = `${top}px`;
@@ -498,6 +543,13 @@ function updateAreaSearchButton() {
 
 function requestDraw() {
   if (nextFrame === null) nextFrame = requestAnimationFrame(drawMap);
+}
+
+function updateSpeedOverlay() {
+  map.classList.toggle('has-speed-overlay', speedOverlay.checked);
+  speedLegend.hidden = !speedOverlay.checked;
+  updateRefreshNotice();
+  requestDraw();
 }
 
 function moveCenter(lat, lon) {
@@ -1009,6 +1061,7 @@ function startRecording() {
 function demoSnapshot() {
   return demoAircraft.map(({ latOffset, lonOffset, ...sample }) => ({
     ...sample,
+    groundSpeedMps: sample.onGround ? 0 : replayMotion[sample.id].speedKmh / 3.6,
     lat: Math.max(-90, Math.min(90, activeLocation.lat + latOffset)),
     lon: wrapLongitude(activeLocation.lon + lonOffset),
   }));
@@ -1021,8 +1074,8 @@ function buildReplayTracks() {
       tracks.set(plane.id, Array(replayDuration + 1).fill(plane));
       continue;
     }
-    const { speedKmh, turnDegrees, altitudeChangeFeet } = replayMotion[plane.id];
-    const arcPerSecond = speedKmh / (3600 * earthRadiusKm);
+    const { turnDegrees, altitudeChangeFeet } = replayMotion[plane.id];
+    const arcPerSecond = plane.groundSpeedMps / (1000 * earthRadiusKm);
     const verticalRateMps = altitudeChangeFeet * metersPerFoot / replayDuration;
     let position = { lat: plane.lat, lon: plane.lon };
     const track = Array.from({ length: replayDuration + 1 }, (_, second) => {
@@ -1234,6 +1287,8 @@ function updateRefreshNotice() {
   }
   const messages = [];
   const needsVerticalRateUpdate = lastSnapshot?.needsVerticalRateUpdate;
+  const needsSpeedUpdate = speedOverlay.checked && lastSnapshot?.aircraft.length > 0
+    && lastSnapshot.aircraft.every((plane) => !Object.hasOwn(plane, 'groundSpeedMps'));
   if (offline) messages.push('Start the local server to refresh live aircraft.');
   if (refreshFailure) {
     messages.push('Refresh failed.', lastSnapshot ? 'Showing the last successful snapshot.' : 'Still in Demo mode.', refreshFailure);
@@ -1244,7 +1299,8 @@ function updateRefreshNotice() {
   if (needsVerticalRateUpdate) {
     messages.push('Vertical motion needs the updated server. Stop it with Control-C, then run python3 server.py again.');
   }
-  setNotice(refreshStatus, messages.join(' '), Boolean(refreshFailure || needsVerticalRateUpdate));
+  if (needsSpeedUpdate) messages.push('Speed arrows need the updated server. Restart it with python3 server.py, then refresh.');
+  setNotice(refreshStatus, messages.join(' '), Boolean(refreshFailure || needsVerticalRateUpdate || needsSpeedUpdate));
 }
 
 function changeRadius() {
@@ -1494,6 +1550,10 @@ for (const field of coordinateFields) {
 }
 radiusSelect.addEventListener('change', changeRadius);
 hideGround.addEventListener('change', renderCurrentAircraft);
+speedOverlay.addEventListener('change', updateSpeedOverlay);
+for (const example of speedLegend.querySelectorAll('[data-speed-knots]')) {
+  example.style.width = `${Number(example.dataset.speedKnots) * arrowPixelsPerKnot}px`;
+}
 callsignSearch.addEventListener('input', renderCurrentAircraft);
 altitudeUnits.addEventListener('change', updateAltitudeUnits);
 locationButton.addEventListener('click', useMyLocation);
@@ -1530,6 +1590,7 @@ demoButton.addEventListener('click', () => {
   refreshButton.focus();
 });
 showCity();
+updateSpeedOverlay();
 setInterval(updatePositionAges, 1000);
 document.addEventListener('visibilitychange', updatePositionAges);
 

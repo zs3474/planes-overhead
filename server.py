@@ -120,7 +120,7 @@ def state_payload(payload):
 def aircraft_state(state, include_ground):
     if not isinstance(state, list) or len(state) < 11:
         return None
-    icao24, callsign, _, position_time, _, lon, lat, baro_altitude, on_ground, _, true_track = state[:11]
+    icao24, callsign, _, position_time, _, lon, lat, baro_altitude, on_ground, ground_speed, true_track = state[:11]
     if (on_ground and not include_ground) or not (finite_number(lat) and finite_number(lon)):
         return None
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
@@ -140,6 +140,7 @@ def aircraft_state(state, include_ground):
         "positionTime": position_time if type(position_time) is int and position_time > 0 else None,
         "onGround": bool(on_ground),
         "altitudeFeet": round(baro_altitude * FEET_PER_METER) if finite_number(baro_altitude) else None,
+        "groundSpeedMps": ground_speed if finite_number(ground_speed) and ground_speed >= 0 else None,
         "verticalRateMps": vertical_rate if finite_number(vertical_rate) else None,
         "heading": true_track % 360 if finite_number(true_track) else None,
     }

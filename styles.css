@@ -246,6 +246,7 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .map-marker[aria-pressed="true"] .marker-disc { border-color: #a8ffe9; background: var(--mint); color: #0e2b30; box-shadow: 0 0 0 .25rem #65f0cb35, 0 2px 7px #08151ce6; }
 .map-marker[aria-pressed="true"] .marker-label { border-color: #498c83; color: var(--mint); }
 .map-marker.is-position-old .marker-disc { outline: 2px dashed #ffcf87; outline-offset: 1px; }
+.map.has-speed-overlay .map-marker.is-vector-south .marker-label { top: auto; bottom: calc(100% - .055rem); }
 .aircraft-markers.is-live .map-marker:not(:hover, :focus, [aria-pressed="true"]) .marker-label { display: none; }
 .marker-details {
   position: absolute;
@@ -291,6 +292,12 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .map-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .35rem .75rem; padding: .72rem 1rem; color: var(--muted); font-size: .78rem; line-height: 1.45; }
 .map-footer a { color: inherit; text-underline-offset: .17em; }
 .map-footer a:hover { color: var(--mint); }
+.map-footer .speed-overlay-control { min-height: 0; font-size: inherit; white-space: nowrap; }
+.speed-legend { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: .35rem 1.1rem; padding-top: .45rem; border-top: 1px solid var(--border); }
+.speed-legend[hidden] { display: none; }
+.speed-legend span { display: inline-flex; align-items: center; gap: .55rem; white-space: nowrap; }
+.speed-legend-arrow { position: relative; display: inline-block; height: 2px; border-radius: 2px; background: currentColor; color: #9bc5ff; }
+.speed-legend-arrow::after { content: ''; position: absolute; top: 50%; right: 0; width: .35rem; height: .35rem; border-top: 2px solid; border-right: 2px solid; transform: translateY(-50%) rotate(45deg); }
 .position-age-key { color: #ffcf87; }
 .position-age-key::before { content: ''; display: inline-block; width: .67em; height: .67em; margin-inline-end: .45em; border: 1.5px dashed currentColor; border-radius: 50%; }
 .touch-instructions, .mobile-map-tip { display: none; }
@@ -431,6 +438,7 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
   .zoom-controls button:last-child { border-radius: 0 .5rem .5rem 0; border-top: 1px solid #395364; border-left: 0; }
   .pointer-instructions, .touch-instructions { display: none; }
   .mobile-map-tip { display: inline; }
+  .map-footer .speed-overlay-control { min-height: 2.75rem; }
   .flight-details { border: 0; border-bottom: 1px solid var(--border); padding: .7rem .75rem .85rem; scroll-margin-top: .6rem; }
   .details-heading { flex-wrap: wrap; }
   .flight-details h3 { font-size: .95rem; }
