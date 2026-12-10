@@ -29,6 +29,7 @@ Open **Custom coordinates** to enter decimal degrees and choose **Set center**. 
 6. The aircraft list shows the filtered aircraft nearest first, with distance in kilometers from the selected city or your location. Click a row to highlight that aircraft and open its popup on the map.
 7. **Aircraft by altitude** counts the same filtered aircraft as the list. The middle band includes 10,000 and 30,000 ft. Aircraft with unavailable altitude appear under **Missing altitude**.
 8. **Vertical motion** comes from the aircraft’s reported vertical rate. Rates from −100 to +100 ft/min are **Approximately level**. Rates outside that range are **Climbing** or **Descending**. A missing rate appears as **Unknown**.
+9. **Position updated** shows the age of each aircraft’s own OpenSky position in the list and flight details. It counts up without another refresh. On the live map, an amber dashed ring marks a position that is 30 seconds old or more. A missing position timestamp displays **Unknown**.
 
 Type any part of a callsign in **Search by callsign** to filter the loaded live or demo aircraft. Matches appear on the map and in the list. Select a match to center the map on it, and clear the search to show all aircraft allowed by the current radius and ground filter.
 

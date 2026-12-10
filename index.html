@@ -132,6 +132,7 @@
           <span class="touch-instructions">Drag to pan <span aria-hidden="true">·</span> Use + / − to zoom</span>
           <span id="mobile-map-tip" class="mobile-map-tip">Turn on Pan map to drag.</span>
           <span id="map-instructions" class="screen-reader-only">Use the arrow keys to pan, plus and minus to zoom, or Tab to reach aircraft and map controls.</span>
+          <span id="position-age-key" class="position-age-key" hidden>Position 30+ seconds old</span>
           <a id="map-source" href="https://www.census.gov/geographies/mapping-files/time-series/geo.html" target="_blank" rel="noopener noreferrer">U.S. Census Bureau</a>
         </div>
       </section>
@@ -191,6 +192,7 @@
             </div>
           </div>
           <div id="aircraft-details" aria-live="polite" aria-atomic="true"></div>
+          <p id="selected-position-age" class="aircraft-position-age" hidden></p>
           <section id="replay-altitude-chart" class="replay-altitude-chart" aria-labelledby="replay-altitude-title" hidden>
             <div class="replay-altitude-heading">
               <h4 id="replay-altitude-title">Replay altitude</h4>

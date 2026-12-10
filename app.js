@@ -95,6 +95,8 @@ const altitudeChart = document.querySelector('#altitude-chart');
 const altitudeBands = altitudeChart.querySelectorAll('[data-altitude-band]');
 const flightDetails = document.querySelector('.flight-details');
 const aircraftDetails = document.querySelector('#aircraft-details');
+const selectedPositionAge = document.querySelector('#selected-position-age');
+const positionAgeKey = document.querySelector('#position-age-key');
 const coordinates = document.querySelector('#map-coordinates');
 const scaleBar = document.querySelector('#scale');
 const scaleLabel = document.querySelector('#scale-label');
@@ -167,6 +169,7 @@ const levelRateMps = 100 * metersPerFoot / 60;
 const earthRadiusKm = 6371.0088;
 const radians = Math.PI / 180;
 const kmPerLatitudeDegree = earthRadiusKm * radians;
+const olderPositionSeconds = 30;
 const minZoom = 0.75;
 const maxZoom = 4;
 const narrowLayout = window.matchMedia('(max-width: 49rem)');
@@ -667,8 +670,43 @@ function drawReplayAltitude(track, altitudes, low, high) {
   plot.fill();
 }
 
+function positionAge({ positionTime }, now) {
+  return Number.isInteger(positionTime) && positionTime > 0 ? Math.max(0, Math.floor(now - positionTime)) : null;
+}
+
+function positionAgeText(age) {
+  if (age === null) return 'Position updated · Unknown';
+  return `Position updated ${number.format(age)} ${age === 1 ? 'second' : 'seconds'} ago`;
+}
+
+function updateSelectedPositionAge(now = Date.now() / 1000) {
+  if (!selectedAircraft) return;
+  const text = positionAgeText(positionAge(selectedAircraft, now));
+  selectedPositionAge.textContent = text;
+  markerDetails.querySelector('.popup-position-age').textContent = text;
+}
+
+function updatePositionAges() {
+  const now = Date.now() / 1000;
+  const livePositions = !replayTracks && Boolean(lastSnapshot);
+  let hasOlderPosition = false;
+  aircraftInView.forEach((aircraft, index) => {
+    const age = positionAge(aircraft, now);
+    const text = positionAgeText(age);
+    const older = livePositions && age !== null && age >= olderPositionSeconds;
+    const marker = markerLayer.children[index];
+    marker.title = text;
+    marker.classList.toggle('is-position-old', older);
+    aircraftList.children[index].querySelector('.aircraft-position-age').textContent = text;
+    hasOlderPosition ||= older;
+  });
+  positionAgeKey.hidden = !hasOlderPosition;
+  updateSelectedPositionAge(now);
+}
+
 function updateSelection(aircraft) {
   selectedAircraft = aircraft;
+  selectedPositionAge.hidden = !aircraft;
   if (replayTracks && aircraft) replaySelectedId = aircraft.id;
   renderReplayAltitudeChart();
   updateRecordingControls();
@@ -725,12 +763,14 @@ function updateSelection(aircraft) {
     <strong></strong>
     <span>Altitude <b></b></span>
     <span>Track <b></b></span>
-    <span class="popup-vertical-motion">Vertical motion <b></b></span>`;
+    <span class="popup-vertical-motion">Vertical motion <b></b></span>
+    <span class="popup-position-age"></span>`;
   markerDetails.querySelector('strong').textContent = aircraft.onGround ? `${aircraft.callsign} · On ground` : aircraft.callsign;
   const [popupAltitude, popupTrack, popupVerticalMotion] = markerDetails.querySelectorAll('b');
   popupAltitude.textContent = altitudeText(aircraft);
   popupTrack.textContent = trackText;
   popupVerticalMotion.textContent = verticalMotion;
+  updateSelectedPositionAge();
 }
 
 function selectAircraft(aircraft) {
@@ -767,7 +807,8 @@ function createAircraftControls(id) {
     <span class="aircraft-readings">
       <span class="aircraft-distance"></span>
       <span class="aircraft-altitude"></span>
-    </span>`;
+    </span>
+    <span class="aircraft-position-age"></span>`;
   button.addEventListener('click', () => {
     selectAircraft(aircraftInView.find((flight) => flight.id === id));
     if (narrowLayout.matches) {
@@ -823,6 +864,7 @@ function renderAircraft(aircraft) {
   }
   if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
   updateSelection(selected ?? (replaySelectedId ? undefined : aircraft[0]));
+  updatePositionAges();
   requestDraw();
 }
 
@@ -1488,6 +1530,8 @@ demoButton.addEventListener('click', () => {
   refreshButton.focus();
 });
 showCity();
+setInterval(updatePositionAges, 1000);
+document.addEventListener('visibilitychange', updatePositionAges);
 
 new ResizeObserver(() => {
   const ratio = window.devicePixelRatio || 1;
