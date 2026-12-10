@@ -311,7 +311,7 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .map-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .35rem .75rem; padding: .72rem 1rem; color: var(--muted); font-size: .78rem; line-height: 1.45; }
 .map-footer a { color: inherit; text-underline-offset: .17em; }
 .map-footer a:hover { color: var(--mint); }
-.map-footer .speed-overlay-control { min-height: 0; font-size: inherit; white-space: nowrap; }
+.map-footer .map-overlay-control { min-height: 0; font-size: inherit; white-space: nowrap; }
 .speed-legend { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: .35rem 1.1rem; padding-top: .45rem; border-top: 1px solid var(--border); }
 .speed-legend[hidden] { display: none; }
 .speed-legend span { display: inline-flex; align-items: center; gap: .55rem; white-space: nowrap; }
@@ -457,7 +457,7 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
   .zoom-controls button:last-child { border-radius: 0 .5rem .5rem 0; border-top: 1px solid #395364; border-left: 0; }
   .pointer-instructions, .touch-instructions { display: none; }
   .mobile-map-tip { display: inline; }
-  .map-footer .speed-overlay-control { min-height: 2.75rem; }
+  .map-footer .map-overlay-control { min-height: 2.75rem; }
   .flight-details { border: 0; border-bottom: 1px solid var(--border); padding: .7rem .75rem .85rem; scroll-margin-top: .6rem; }
   .details-heading { flex-wrap: wrap; }
   .flight-details h3 { font-size: .95rem; }

@@ -36,9 +36,6 @@ const newYorkPlaces = [
   { name: 'New Jersey', lat: 40.805, lon: -74.320, kind: 'region' },
   { name: 'Lower New York Bay', lat: 40.535, lon: -73.981, kind: 'water' },
   { name: 'Upper Bay', lat: 40.656, lon: -74.051, kind: 'water' },
-  { name: 'EWR', lat: 40.690, lon: -74.174, kind: 'airport' },
-  { name: 'LGA', lat: 40.777, lon: -73.872, kind: 'airport' },
-  { name: 'JFK', lat: 40.642, lon: -73.779, kind: 'airport' },
 ];
 
 const cities = {
@@ -56,7 +53,6 @@ const cities = {
       { name: 'Medford', lat: 42.418, lon: -71.106, kind: 'place' },
       { name: 'Boston Harbor', lat: 42.329, lon: -70.970, kind: 'water' },
       { name: 'Massachusetts Bay', lat: 42.379, lon: -70.764, kind: 'water' },
-      { name: 'BOS', lat: 42.366, lon: -71.009, kind: 'airport' },
     ],
   },
   'new-york': {
@@ -76,8 +72,6 @@ const cities = {
       { name: 'Oak Lawn', lat: 41.718, lon: -87.744, kind: 'place' },
       { name: 'Hammond', lat: 41.613, lon: -87.497, kind: 'place' },
       { name: 'Lake Michigan', lat: 41.937, lon: -87.455, kind: 'water' },
-      { name: 'ORD', lat: 41.974, lon: -87.907, kind: 'airport' },
-      { name: 'MDW', lat: 41.786, lon: -87.752, kind: 'airport' },
     ],
   },
 };
@@ -101,6 +95,9 @@ const selectedPositionAge = document.querySelector('#selected-position-age');
 const positionAgeKey = document.querySelector('#position-age-key');
 const speedOverlay = document.querySelector('#speed-overlay');
 const speedLegend = document.querySelector('#speed-legend');
+const airportOverlay = document.querySelector('#airport-overlay');
+const airportSource = document.querySelector('#airport-source');
+const airportSummary = document.querySelector('#map-airports');
 const coordinates = document.querySelector('#map-coordinates');
 const scaleBar = document.querySelector('#scale');
 const scaleLabel = document.querySelector('#scale-label');
@@ -464,40 +461,86 @@ function drawSpeedArrows(points) {
   ctx.restore();
 }
 
-function drawPlaces(markerPoints) {
+function reserveMapLabel(occupied, x, y, halfWidth) {
+  const left = x - halfWidth;
+  const right = x + halfWidth;
+  const top = y - 9;
+  const bottom = y + 9;
+  if (left < 5 || right > view.width - 5 || top < 5 || bottom > view.height - 5) return false;
+  if (occupied.some(([l, t, r, b]) => left < r && right > l && top < b && bottom > t)) return false;
+  occupied.push([left, top, right, bottom]);
+  return true;
+}
+
+function drawAirports(occupied, scale) {
+  const namesInView = [];
+  const latitudeSpan = view.height / (2 * scale);
+  ctx.save();
+  ctx.font = '600 11px system-ui';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  for (const [code, name, lat, lon] of mapAirports) {
+    if (Math.abs(lat - view.lat) > latitudeSpan) continue;
+    const { x, y } = project(lat, lon, scale);
+    if (x < 6 || x > view.width - 6 || y < 6 || y > view.height - 6) continue;
+    namesInView.push(`${code}, ${name}`);
+
+    ctx.beginPath();
+    ctx.moveTo(x, y - 5);
+    ctx.lineTo(x + 5, y);
+    ctx.lineTo(x, y + 5);
+    ctx.lineTo(x - 5, y);
+    ctx.closePath();
+    ctx.fillStyle = '#f6d394';
+    ctx.strokeStyle = '#182b36';
+    ctx.lineWidth = 1.5;
+    ctx.fill();
+    ctx.stroke();
+    occupied.push([x - 6, y - 6, x + 6, y + 6]);
+
+    const shortName = name.replace(/ International Airport$/, ' Intl').replace(/ Airport$/, '');
+    for (const label of [`${code} · ${shortName}`, code]) {
+      const halfWidth = ctx.measureText(label).width / 2 + 4;
+      const candidates = [
+        [x + halfWidth + 9, y], [x - halfWidth - 9, y], [x, y + 16], [x, y - 16],
+        [x + halfWidth + 28, y], [x - halfWidth - 28, y], [x, y - 32], [x, y + 53],
+      ];
+      const position = candidates.find(([labelX, labelY]) => reserveMapLabel(occupied, labelX, labelY, halfWidth));
+      if (!position) continue;
+      ctx.lineWidth = 3;
+      ctx.strokeText(label, ...position);
+      ctx.fillText(label, ...position);
+      break;
+    }
+  }
+  ctx.restore();
+  const summary = namesInView.length ? `Airports in view. ${namesInView.join('. ')}.` : 'No airports in this view.';
+  if (airportSummary.textContent !== summary) airportSummary.textContent = summary;
+}
+
+function drawPlaces(markerPoints, scale) {
   const occupied = markerPoints.map(({ x, y }) => [x - 25, y - 22, x + 25, y + 43]);
+  if (airportOverlay.checked) drawAirports(occupied, scale);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const place of activeLocation.places) {
     const { x, y } = project(place.lat, place.lon);
     const { kind } = place;
-    if (kind === 'airport') {
-      ctx.fillStyle = '#96b9bb';
-      ctx.fillRect(x - 2, y - 2, 4, 4);
-    }
     ctx.font = {
       city: '600 13px system-ui', place: '12px system-ui',
       region: '600 12px system-ui', water: 'italic 12px system-ui',
-      airport: '600 11px ui-monospace, monospace',
     }[kind];
     const label = kind === 'region' ? place.name.toUpperCase() : place.name;
-    const labelY = kind === 'airport' ? y + 11 : y;
     const halfWidth = ctx.measureText(label).width / 2 + 4;
-    const left = x - halfWidth;
-    const right = x + halfWidth;
-    const top = labelY - 9;
-    const bottom = labelY + 9;
-    if (left < 5 || right > view.width - 5 || top < 5 || bottom > view.height - 5) continue;
-    const overlaps = occupied.some(([l, t, r, b]) => left < r && right > l && top < b && bottom > t);
-    if (overlaps) continue;
-    occupied.push([left, top, right, bottom]);
+    if (!reserveMapLabel(occupied, x, y, halfWidth)) continue;
     ctx.lineWidth = 3;
     ctx.strokeStyle = '#182b36';
-    ctx.strokeText(label, x, labelY);
+    ctx.strokeText(label, x, y);
     ctx.fillStyle = {
-      city: '#d8e4e9', place: '#a8bfca', region: '#a1b6be', water: '#8faebc', airport: '#b3d5d3',
+      city: '#d8e4e9', place: '#a8bfca', region: '#a1b6be', water: '#8faebc',
     }[kind];
-    ctx.fillText(label, x, labelY);
+    ctx.fillText(label, x, y);
   }
 }
 
@@ -578,7 +621,7 @@ function drawMap() {
   });
   const clusters = view.zoom < clusterZoomLimit ? groupNearbyMarkers(clusterCandidates) : [];
   renderAircraftClusters(clusters, scale);
-  drawPlaces([...points.filter((_, index) => !markerLayer.children[index].hidden), ...clusters]);
+  drawPlaces([...points.filter((_, index) => !markerLayer.children[index].hidden), ...clusters], scale);
   drawSpeedArrows(points);
 
   markerDetails.hidden = !showMarkerDetails || selectedIndex === -1 || markerLayer.children[selectedIndex].hidden;
@@ -619,6 +662,12 @@ function updateSpeedOverlay() {
   map.classList.toggle('has-speed-overlay', speedOverlay.checked);
   speedLegend.hidden = !speedOverlay.checked;
   updateRefreshNotice();
+  requestDraw();
+}
+
+function updateAirportOverlay() {
+  airportSource.hidden = !airportOverlay.checked;
+  airportSummary.hidden = !airportOverlay.checked;
   requestDraw();
 }
 
@@ -1668,6 +1717,7 @@ for (const field of coordinateFields) {
 radiusSelect.addEventListener('change', changeRadius);
 hideGround.addEventListener('change', renderCurrentAircraft);
 speedOverlay.addEventListener('change', updateSpeedOverlay);
+airportOverlay.addEventListener('change', updateAirportOverlay);
 for (const example of speedLegend.querySelectorAll('[data-speed-knots]')) {
   example.style.width = `${Number(example.dataset.speedKnots) * arrowPixelsPerKnot}px`;
 }
@@ -1710,6 +1760,7 @@ demoButton.addEventListener('click', () => {
 });
 showCity();
 updateSpeedOverlay();
+updateAirportOverlay();
 setInterval(updatePositionAges, 1000);
 document.addEventListener('visibilitychange', updatePositionAges);
 
