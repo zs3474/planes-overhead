@@ -112,6 +112,7 @@
         <div class="map-frame">
           <div id="map" class="map" role="region" aria-label="Interactive map of New York City" aria-describedby="map-radius map-instructions" tabindex="0">
             <canvas id="basemap" aria-hidden="true"></canvas>
+            <div id="aircraft-clusters" class="aircraft-clusters"></div>
             <div id="aircraft-markers" class="aircraft-markers"></div>
             <div id="marker-details" class="marker-details" aria-hidden="true" hidden></div>
             <div class="compass" aria-label="North is up"><span>N</span><i aria-hidden="true"></i></div>
@@ -131,7 +132,7 @@
           <span class="pointer-instructions">Drag to pan <span aria-hidden="true">·</span> Scroll to zoom</span>
           <span class="touch-instructions">Drag to pan <span aria-hidden="true">·</span> Use + / − to zoom</span>
           <span id="mobile-map-tip" class="mobile-map-tip">Turn on Pan map to drag.</span>
-          <span id="map-instructions" class="screen-reader-only">Use the arrow keys to pan, plus and minus to zoom, or Tab to reach aircraft and map controls.</span>
+          <span id="map-instructions" class="screen-reader-only">Use the arrow keys to pan, plus and minus to zoom, or Tab to reach aircraft, groups, and map controls. Select a group to zoom in.</span>
           <label class="check-control speed-overlay-control" for="speed-overlay"><input id="speed-overlay" type="checkbox" aria-controls="map speed-legend">Speed and direction</label>
           <span id="position-age-key" class="position-age-key" hidden>Position 30+ seconds old</span>
           <a id="map-source" href="https://www.census.gov/geographies/mapping-files/time-series/geo.html" target="_blank" rel="noopener noreferrer">U.S. Census Bureau</a>

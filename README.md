@@ -75,6 +75,8 @@ The secret prompt hides what you type and keeps the secret out of shell history.
 
 Drag the map to pan, use **+** or **−** to zoom, and click the crosshair to recenter on the selected city. With the map focused, the arrow keys pan and **+** or **−** zoom. Use **Tab** to reach a marker and **Enter** to select it.
 
+Nearby aircraft share a numbered marker when zoomed out. Select the number to zoom in on that group. The aircraft list still shows individual flights, and selecting one shows its own marker on the map.
+
 After you move the map center, click **Search this area** to fetch aircraft within the selected radius around that point. A successful search makes that area the center for the next **Refresh**. If the search fails, the map keeps the last successful snapshot and you can retry from the map.
 
 Turn on **Speed and direction** below the map to draw arrows along each aircraft’s true track. Faster ground speeds produce proportionally longer arrows. The legend shows examples in knots. A stationary aircraft or one missing speed or track has no arrow. Restart the local server to load ground speed if it was running before this update.

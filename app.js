@@ -85,6 +85,7 @@ const cities = {
 const map = document.querySelector('#map');
 const canvas = document.querySelector('#basemap');
 const ctx = canvas.getContext('2d');
+const clusterLayer = document.querySelector('#aircraft-clusters');
 const markerLayer = document.querySelector('#aircraft-markers');
 const markerDetails = document.querySelector('#marker-details');
 const aircraftList = document.querySelector('#aircraft-list');
@@ -176,6 +177,8 @@ const arrowPixelsPerKnot = 0.18;
 const olderPositionSeconds = 30;
 const minZoom = 0.75;
 const maxZoom = 4;
+const clusterZoomLimit = 2.2;
+const clusterDistance = 56;
 const narrowLayout = window.matchMedia('(max-width: 49rem)');
 const demoReplayDuration = Number(replaySlider.max);
 const replaySpeed = 10;
@@ -489,6 +492,54 @@ function formatCoordinate(value, positive, negative) {
   return `${Math.abs(value).toFixed(3)}° ${value < 0 ? negative : positive}`;
 }
 
+function groupNearbyMarkers(points) {
+  const groups = [];
+  for (const point of points) {
+    const nearby = groups.find(({ x, y }) => (point.x - x) ** 2 + (point.y - y) ** 2 <= clusterDistance ** 2);
+    if (!nearby) {
+      groups.push({ x: point.x, y: point.y, members: [point.index] });
+      continue;
+    }
+    const size = nearby.members.push(point.index);
+    nearby.x += (point.x - nearby.x) / size;
+    nearby.y += (point.y - nearby.y) / size;
+  }
+  return groups.filter(({ members }) => members.length > 1);
+}
+
+function renderAircraftClusters(groups, scale) {
+  const previous = new Map(Array.from(clusterLayer.children, (button) => [button.dataset.members, button]));
+  const focused = document.activeElement;
+  for (const { x, y, members } of groups) {
+    const key = members.map((index) => aircraftInView[index].id).sort().join(',');
+    let button = previous.get(key);
+    if (!button) {
+      button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'map-cluster';
+      button.dataset.members = key;
+      button.textContent = number.format(members.length);
+      button.setAttribute('aria-label', `Zoom in on group of ${button.textContent} aircraft`);
+      clusterLayer.append(button);
+    }
+    button.style.left = `${Math.max(22, Math.min(view.width - 22, x))}px`;
+    button.style.top = `${Math.max(22, Math.min(view.height - 22, y))}px`;
+    const lat = view.lat - (y - view.height / 2) / scale;
+    const lon = view.lon + (x - view.width / 2) / (scale * longitudeFactor);
+    button.onclick = () => {
+      showMarkerDetails = false;
+      view.zoom = Math.min(maxZoom, view.zoom * 1.65);
+      moveCenter(lat, lon);
+    };
+    for (const index of members) markerLayer.children[index].hidden = true;
+    previous.delete(key);
+  }
+  for (const button of previous.values()) {
+    button.remove();
+    if (button === focused) map.focus({ preventScroll: true });
+  }
+}
+
 function drawMap() {
   nextFrame = null;
   if (!view.width || !view.height) return;
@@ -500,17 +551,23 @@ function drawMap() {
   drawRadar(center, scale);
   drawReplayTrail(scale);
 
-  const points = aircraftInView.map((aircraft) => project(aircraft.lat, aircraft.lon));
+  const selectedIndex = aircraftInView.indexOf(selectedAircraft);
+  const points = aircraftInView.map((aircraft) => project(aircraft.lat, aircraft.lon, scale));
+  const clusterCandidates = [];
   points.forEach(({ x, y }, index) => {
     const button = markerLayer.children[index];
     button.style.left = `${x}px`;
     button.style.top = `${y}px`;
     button.hidden = x < 8 || x > view.width - 8 || y < 8 || y > view.height - 8;
+    if (!button.hidden && !(showMarkerDetails && index === selectedIndex) && button !== document.activeElement) {
+      clusterCandidates.push({ x, y, index });
+    }
   });
-  drawPlaces(points);
+  const clusters = view.zoom < clusterZoomLimit ? groupNearbyMarkers(clusterCandidates) : [];
+  renderAircraftClusters(clusters, scale);
+  drawPlaces([...points.filter((_, index) => !markerLayer.children[index].hidden), ...clusters]);
   drawSpeedArrows(points);
 
-  const selectedIndex = aircraftInView.indexOf(selectedAircraft);
   markerDetails.hidden = !showMarkerDetails || selectedIndex === -1 || markerLayer.children[selectedIndex].hidden;
   if (!markerDetails.hidden) {
     const { x, y } = points[selectedIndex];
