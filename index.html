@@ -114,12 +114,17 @@
             <p id="replay-gaps"></p>
           </div>
         </div>
+        <div class="map-pick-controls">
+          <button id="pick-map-spot" class="data-button" type="button" aria-controls="map">Pick a spot on the map</button>
+          <p id="map-pick-instructions" class="notice" role="status"></p>
+        </div>
         <div class="map-frame">
-          <div id="map" class="map" role="region" aria-label="Interactive map of New York City" aria-describedby="map-radius map-instructions" tabindex="0">
+          <div id="map" class="map" role="region" aria-label="Interactive map of New York City" aria-describedby="map-radius map-instructions map-pick-instructions" tabindex="0">
             <canvas id="basemap" aria-hidden="true"></canvas>
             <div id="aircraft-clusters" class="aircraft-clusters"></div>
             <div id="aircraft-markers" class="aircraft-markers"></div>
             <div id="marker-details" class="marker-details" aria-hidden="true" hidden></div>
+            <div id="map-pick-target" class="map-pick-target" aria-hidden="true" hidden><svg class="icon"><use href="#center-icon"/></svg></div>
             <div class="compass" aria-label="North is up"><span>N</span><i aria-hidden="true"></i></div>
             <div id="scale" class="scale" aria-hidden="true"><span id="scale-label"></span></div>
           </div>

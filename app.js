@@ -115,6 +115,9 @@ const mapShareStatus = document.querySelector('#map-share-status');
 const mapShareFallback = document.querySelector('#map-share-fallback');
 const mapShareUrl = document.querySelector('#map-share-url');
 const searchAreaButton = document.querySelector('#search-area');
+const mapPickButton = document.querySelector('#pick-map-spot');
+const mapPickInstructions = document.querySelector('#map-pick-instructions');
+const mapPickTarget = document.querySelector('#map-pick-target');
 const demoButton = document.querySelector('#use-demo');
 const replayModeButton = document.querySelector('#replay-mode');
 const replayControls = document.querySelector('#replay-controls');
@@ -232,6 +235,8 @@ let flightDetailsDismissed = false;
 let flightDetailsOpener;
 let showMarkerDetails = false;
 let drag;
+let pickingSpot = false;
+let pickPress;
 let nextFrame = null;
 
 function icon(name) {
@@ -285,6 +290,13 @@ function project(lat, lon, scale = pixelsPerDegree()) {
   return {
     x: view.width / 2 + wrapLongitude(lon - view.lon) * scale * longitudeFactor,
     y: view.height / 2 - (lat - view.lat) * scale,
+  };
+}
+
+function coordinatesAtPoint(x, y, scale = pixelsPerDegree()) {
+  return {
+    lat: Math.max(-90, Math.min(90, view.lat - (y - view.height / 2) / scale)),
+    lon: wrapLongitude(view.lon + (x - view.width / 2) / (scale * longitudeFactor)),
   };
 }
 
@@ -587,8 +599,7 @@ function renderAircraftClusters(groups, scale) {
     }
     button.style.left = `${Math.max(22, Math.min(view.width - 22, x))}px`;
     button.style.top = `${Math.max(22, Math.min(view.height - 22, y))}px`;
-    const lat = view.lat - (y - view.height / 2) / scale;
-    const lon = view.lon + (x - view.width / 2) / (scale * longitudeFactor);
+    const { lat, lon } = coordinatesAtPoint(x, y, scale);
     button.onclick = () => {
       showMarkerDetails = false;
       view.zoom = Math.min(maxZoom, view.zoom * 1.65);
@@ -649,16 +660,39 @@ function drawMap() {
   coordinates.textContent = `${formatCoordinate(view.lat, 'N', 'S')}  ${formatCoordinate(view.lon, 'E', 'W')}`;
   zoomIn.disabled = view.zoom >= maxZoom;
   zoomOut.disabled = view.zoom <= minZoom;
-  updateAreaSearchButton();
+  updateMapSearchControls();
 }
 
 function mapCenterChanged() {
   return view.lat.toFixed(5) !== activeLocation.lat.toFixed(5) || view.lon.toFixed(5) !== activeLocation.lon.toFixed(5);
 }
 
-function updateAreaSearchButton() {
-  searchAreaButton.hidden = offline || Boolean(replayRecording) || !mapCenterChanged();
+function updateMapSearchControls() {
+  searchAreaButton.hidden = offline || pickingSpot || Boolean(replayRecording) || !mapCenterChanged();
   searchAreaButton.disabled = Boolean(currentRequest);
+  mapPickButton.disabled = Boolean(currentRequest);
+}
+
+function setMapPicking(enabled) {
+  if (enabled === pickingSpot) return;
+  pickingSpot = enabled;
+  pickPress = undefined;
+  map.classList.toggle('is-picking-spot', enabled);
+  mapPickButton.textContent = enabled ? 'Cancel picking' : 'Pick a spot on the map';
+  mapPickTarget.hidden = !enabled;
+  mapPickInstructions.textContent = enabled ? 'Click or tap a spot. Press Enter to pick the map center or Escape to cancel.' : '';
+  updateMapSearchControls();
+}
+
+function pickMapSpot(x, y) {
+  if (!pickingSpot || currentRequest || !view.width || !view.height) return;
+  const { lat, lon } = coordinatesAtPoint(x, y);
+  const picked = coordinateLocation('map', lat, lon);
+  setMapPicking(false);
+  setNotice(locationStatus, '');
+  showLocation(picked, picked.mapKey);
+  map.focus({ preventScroll: true });
+  refreshAircraft();
 }
 
 function requestDraw() {
@@ -1502,6 +1536,7 @@ function changeRadius() {
 
 async function refreshAircraft(searchedArea = null) {
   if (currentRequest || offline) return;
+  setMapPicking(false);
   if (replayTracks) setReplayMode(null);
   const center = searchedArea ?? activeLocation;
   const cityId = center.areaLabel ? 'device' : citySelect.value;
@@ -1516,7 +1551,7 @@ async function refreshAircraft(searchedArea = null) {
   refreshButton.disabled = true;
   replayModeButton.disabled = true;
   updateRecordingControls();
-  updateAreaSearchButton();
+  updateMapSearchControls();
   if (searchedArea) searchAreaButton.textContent = 'Searching…';
   demoButton.hidden = false;
   const area = center.areaLabel ?? center.name;
@@ -1570,7 +1605,7 @@ async function refreshAircraft(searchedArea = null) {
       replayModeButton.disabled = false;
       updateRecordingControls();
       if (searchedArea) searchAreaButton.textContent = 'Search this area';
-      updateAreaSearchButton();
+      updateMapSearchControls();
       updateLiveStatus();
       updateRefreshNotice();
     }
@@ -1578,13 +1613,14 @@ async function refreshAircraft(searchedArea = null) {
 }
 
 function showDemo() {
+  setMapPicking(false);
   currentRequest?.abort();
   currentRequest = null;
   lastSnapshot = null;
   refreshFailure = '';
   resetMap();
   searchAreaButton.textContent = 'Search this area';
-  updateAreaSearchButton();
+  updateMapSearchControls();
   renderCurrentAircraft();
   updateLiveStatus();
   updateRefreshNotice();
@@ -1775,7 +1811,15 @@ altitudeUnits.addEventListener('change', updateAltitudeUnits);
 locationButton.addEventListener('click', useMyLocation);
 refreshButton.addEventListener('click', () => refreshAircraft());
 copyMapViewButton.addEventListener('click', copyMapView);
-document.addEventListener('keydown', closeFlightDetails);
+document.addEventListener('keydown', (event) => {
+  if (pickingSpot && event.key === 'Escape') {
+    event.preventDefault();
+    setMapPicking(false);
+    mapPickButton.focus();
+    return;
+  }
+  closeFlightDetails(event);
+});
 replayModeButton.addEventListener('click', () => setReplayMode(replayTracks && !replayRecording ? null : 'demo'));
 startRecordingButton.addEventListener('click', startRecording);
 stopRecordingButton.addEventListener('click', () => stopRecording(''));
@@ -1802,6 +1846,10 @@ replayAltitudeCanvas.addEventListener('click', (event) => {
 new ResizeObserver(renderReplayAltitudeChart).observe(replayAltitudeCanvas);
 searchAreaButton.addEventListener('click', () => {
   if (mapCenterChanged()) refreshAircraft(coordinateLocation('map', view.lat, view.lon));
+});
+mapPickButton.addEventListener('click', () => {
+  setMapPicking(!pickingSpot);
+  if (pickingSpot) map.focus();
 });
 demoButton.addEventListener('click', () => {
   showDemo();
@@ -1845,6 +1893,12 @@ map.addEventListener('wheel', (event) => {
 }, { passive: false });
 
 map.addEventListener('pointerdown', (event) => {
+  if (pickingSpot) {
+    pickPress = event.isPrimary && event.button === 0
+      ? { id: event.pointerId, x: event.clientX, y: event.clientY }
+      : undefined;
+    return;
+  }
   if (!mapPointerEnabled() || !event.isPrimary || event.button !== 0 || event.target.closest('button')) return;
   showMarkerDetails = false;
   requestDraw();
@@ -1853,6 +1907,9 @@ map.addEventListener('pointerdown', (event) => {
   map.classList.add('is-dragging');
 });
 map.addEventListener('pointermove', (event) => {
+  if (pickingSpot && pickPress?.id === event.pointerId && Math.hypot(event.clientX - pickPress.x, event.clientY - pickPress.y) > 8) {
+    pickPress = undefined;
+  }
   if (drag?.id !== event.pointerId) return;
   panBy(event.clientX - drag.x, event.clientY - drag.y);
   drag.x = event.clientX;
@@ -1863,9 +1920,26 @@ map.addEventListener('lostpointercapture', (event) => {
   drag = undefined;
   map.classList.remove('is-dragging');
 });
+map.addEventListener('pointercancel', (event) => {
+  if (pickPress?.id === event.pointerId) pickPress = undefined;
+});
+map.addEventListener('click', (event) => {
+  if (!pickingSpot) return;
+  event.stopPropagation();
+  const pressed = pickPress;
+  pickPress = undefined;
+  if (!pressed || !event.detail || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 8) return;
+  const bounds = map.getBoundingClientRect();
+  pickMapSpot(event.clientX - bounds.left, event.clientY - bounds.top);
+}, { capture: true });
 
 map.addEventListener('keydown', (event) => {
   if (event.target !== map || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (pickingSpot && (event.key === 'Enter' || event.key === ' ')) {
+    event.preventDefault();
+    pickMapSpot(view.width / 2, view.height / 2);
+    return;
+  }
   const directions = { ArrowLeft: [50, 0], ArrowRight: [-50, 0], ArrowUp: [0, 50], ArrowDown: [0, -50] };
   if (Object.hasOwn(directions, event.key)) {
     panBy(...directions[event.key]);

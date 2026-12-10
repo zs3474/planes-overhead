@@ -83,6 +83,8 @@ Press **Escape** to close **Flight details** and return focus to the aircraft ma
 
 After you move the map center, click **Search this area** to fetch aircraft within the selected radius around that point. A successful search makes that area the center for the next **Refresh**. If the search fails, the map keeps the last successful snapshot and you can retry from the map.
 
+Select **Pick a spot on the map**, then click or tap a point to move the search center there. The radius redraws and the app requests nearby aircraft once. With the map focused, you can pan with the arrow keys and press **Enter** to pick its center. Select **Cancel picking** or press **Escape** to exit without changing the search area.
+
 Turn on **Speed and direction** below the map to draw arrows along each aircraft’s true track. Faster ground speeds produce proportionally longer arrows. The legend shows examples in knots. A stationary aircraft or one missing speed or track has no arrow. Restart the local server to load ground speed if it was running before this update.
 
 Turn on **Airports** below the map to show names and codes for nearby large and medium airports. The overlay starts off and works offline with the bundled public-domain airport data. [OurAirports data](https://ourairports.com/data/)

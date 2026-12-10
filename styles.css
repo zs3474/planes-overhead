@@ -179,6 +179,10 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .replay-speed { margin-inline-start: .35rem; color: var(--mint); }
 .replay-coverage { grid-column: 1 / -1; color: var(--muted); font: .75rem/1.55 var(--mono); }
 #replay-gaps { color: #ffcf87; }
+.map-pick-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .42rem .75rem; padding: .48rem .85rem; border-block-start: 1px solid var(--border); }
+.map-pick-controls .notice { color: var(--muted); font-size: .8rem; }
+.map-pick-target { position: absolute; z-index: 2; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #ffcf87; pointer-events: none; }
+.map-pick-target .icon { width: 1.85rem; height: 1.85rem; filter: drop-shadow(0 1px 2px #08151c); }
 .map-frame { position: relative; isolation: isolate; }
 .map-area-search {
   position: absolute;
@@ -196,6 +200,8 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .map { position: relative; height: clamp(30rem, 63vh, 44rem); overflow: hidden; background: #112532; cursor: grab; touch-action: none; }
 .map:focus-visible { outline-offset: -3px; }
 .map.is-dragging { cursor: grabbing; }
+.map.is-picking-spot, .map.is-picking-spot.is-pannable { cursor: crosshair; touch-action: pan-y pinch-zoom; }
+.map.is-picking-spot :is(.map-marker, .marker-label, .map-cluster) { pointer-events: none; }
 #basemap, .aircraft-markers, .aircraft-clusters { position: absolute; inset: 0; width: 100%; height: 100%; }
 .aircraft-markers, .aircraft-clusters { pointer-events: none; }
 .map-cluster {
