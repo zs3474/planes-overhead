@@ -184,10 +184,23 @@
         </section>
         <div id="aircraft-search" class="aircraft-search">
           <label for="callsign-search">Search by callsign</label>
-          <input id="callsign-search" type="search" placeholder="Full or partial callsign" autocomplete="off" autocapitalize="off" spellcheck="false" aria-controls="aircraft-list">
+          <input id="callsign-search" type="search" placeholder="Full or partial callsign" autocomplete="off" autocapitalize="off" spellcheck="false" aria-controls="aircraft-table">
           <p id="callsign-status" class="notice" role="status"></p>
         </div>
-        <ul id="aircraft-list" class="aircraft-list" aria-label="Fictional aircraft, nearest first"></ul>
+        <div id="aircraft-table-scroll" class="aircraft-table-scroll" role="region" aria-label="Aircraft table" tabindex="0">
+          <table id="aircraft-table" class="aircraft-table" aria-labelledby="aircraft-title">
+            <thead>
+              <tr>
+                <th scope="col"><button type="button" data-sort="callsign">Callsign<span aria-hidden="true"></span></button></th>
+                <th scope="col"><button type="button" data-sort="altitudeFeet">Altitude<span aria-hidden="true"></span></button></th>
+                <th scope="col"><button type="button" data-sort="groundSpeedMps">Ground speed<span aria-hidden="true"></span></button></th>
+                <th scope="col" aria-sort="ascending"><button type="button" data-sort="distanceKm">Distance<span aria-hidden="true"></span></button></th>
+                <th scope="col"><button type="button" data-sort="positionTime">Observation time<span aria-hidden="true"></span></button></th>
+              </tr>
+            </thead>
+            <tbody id="aircraft-list"></tbody>
+          </table>
+        </div>
         <section id="flight-details" class="flight-details" aria-labelledby="details-title">
           <div class="details-heading">
             <h3 id="details-title" tabindex="-1">Flight details</h3>

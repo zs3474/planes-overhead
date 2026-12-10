@@ -83,6 +83,9 @@ const clusterLayer = document.querySelector('#aircraft-clusters');
 const markerLayer = document.querySelector('#aircraft-markers');
 const markerDetails = document.querySelector('#marker-details');
 const aircraftList = document.querySelector('#aircraft-list');
+const aircraftTableScroll = document.querySelector('#aircraft-table-scroll');
+const aircraftSortButtons = aircraftTableScroll.querySelectorAll('[data-sort]');
+const aircraftRows = new Map();
 const aircraftSearch = document.querySelector('#aircraft-search');
 const callsignSearch = document.querySelector('#callsign-search');
 const callsignStatus = document.querySelector('#callsign-status');
@@ -167,6 +170,7 @@ const coordinateLocations = {
 };
 const mapSource = document.querySelector('#map-source');
 const number = new Intl.NumberFormat('en-US');
+const callsignOrder = new Intl.Collator('en-US', { numeric: true, sensitivity: 'base' });
 const distanceNumber = new Intl.NumberFormat('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const cardinalDirections = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const metersPerFoot = 0.3048;
@@ -207,6 +211,9 @@ let roadPath;
 const view = { lat: activeLocation.lat, lon: activeLocation.lon, zoom: 1, width: 0, height: 0 };
 const offline = location.protocol === 'file:';
 let aircraftInView = [];
+let aircraftSortKey = 'distanceKm';
+let aircraftSortDirection = 'ascending';
+let observationClock;
 let lastSnapshot = null;
 let refreshFailure = '';
 let currentRequest = null;
@@ -868,7 +875,7 @@ function updatePositionAges() {
     const marker = markerLayer.children[index];
     marker.title = text;
     marker.classList.toggle('is-position-old', older);
-    aircraftList.children[index].querySelector('.aircraft-position-age').textContent = text;
+    aircraftRows.get(aircraft.id).querySelector('.aircraft-position-age').textContent = age === null ? '' : text;
     hasOlderPosition ||= older;
   });
   positionAgeKey.hidden = !hasOlderPosition;
@@ -976,8 +983,8 @@ function keepAircraftOnMap(aircraft) {
 }
 
 function createAircraftControls(id) {
-  const openDetails = (event) => {
-    flightDetailsOpener = event.currentTarget;
+  const openDetails = (event, opener = event.currentTarget) => {
+    flightDetailsOpener = opener;
     selectAircraft(aircraftInView.find((flight) => flight.id === id));
     if (event.detail === 0) flightDetailsTitle.focus();
   };
@@ -989,29 +996,55 @@ function createAircraftControls(id) {
   marker.setAttribute('aria-controls', 'flight-details');
   marker.addEventListener('click', openDetails);
 
-  const row = document.createElement('li');
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'aircraft-row';
+  const row = document.createElement('tr');
+  row.className = 'aircraft-row';
+  row.innerHTML = `
+    <td><button class="aircraft-select" type="button" aria-controls="flight-details"></button></td>
+    <td class="aircraft-altitude"></td>
+    <td class="aircraft-speed"></td>
+    <td class="aircraft-distance"></td>
+    <td><span class="aircraft-observation"></span><span class="aircraft-position-age"></span></td>`;
+  const button = row.querySelector('.aircraft-select');
   button.dataset.aircraftId = id;
-  button.setAttribute('aria-controls', 'flight-details');
-  button.innerHTML = `
-    <span class="list-icon"></span>
-    <span class="aircraft-name"></span>
-    <span class="aircraft-readings">
-      <span class="aircraft-distance"></span>
-      <span class="aircraft-altitude"></span>
-    </span>
-    <span class="aircraft-position-age"></span>`;
-  button.addEventListener('click', (event) => {
-    openDetails(event);
+  row.addEventListener('click', (event) => {
+    openDetails(event, button);
     if (narrowLayout.matches && event.detail !== 0) {
       const target = activeCallsignQuery() ? map : flightDetails;
       target.scrollIntoView({ block: 'nearest' });
     }
   });
-  row.append(button);
   return { marker, row };
+}
+
+function compareAircraftRows(a, b) {
+  const direction = aircraftSortDirection === 'ascending' ? 1 : -1;
+  const callsigns = callsignOrder.compare(a.callsign, b.callsign);
+  if (aircraftSortKey === 'callsign') return direction * callsigns;
+  const first = a[aircraftSortKey];
+  const second = b[aircraftSortKey];
+  const firstMissing = !Number.isFinite(first);
+  const secondMissing = !Number.isFinite(second);
+  if (firstMissing !== secondMissing) return firstMissing ? 1 : -1;
+  return (firstMissing ? 0 : direction * (first - second)) || callsigns;
+}
+
+function sortAircraftRows() {
+  [...aircraftInView].sort(compareAircraftRows).forEach((flight, index) => {
+    const row = aircraftRows.get(flight.id);
+    if (aircraftList.children[index] !== row) aircraftList.insertBefore(row, aircraftList.children[index] ?? null);
+  });
+}
+
+function changeAircraftSort(event) {
+  const key = event.currentTarget.dataset.sort;
+  aircraftSortDirection = key === aircraftSortKey && aircraftSortDirection === 'ascending' ? 'descending' : 'ascending';
+  aircraftSortKey = key;
+  for (const button of aircraftSortButtons) {
+    const header = button.closest('th');
+    if (button.dataset.sort === key) header.setAttribute('aria-sort', aircraftSortDirection);
+    else header.removeAttribute('aria-sort');
+  }
+  sortAircraftRows();
 }
 
 function renderAircraft(aircraft) {
@@ -1021,7 +1054,7 @@ function renderAircraft(aircraft) {
   const selected = aircraft.find((flight) => flight.id === selectionId);
   const focused = document.activeElement;
   const previous = new Map(aircraftInView.map((flight, index) => [flight.id, {
-    flight, marker: markerLayer.children[index], row: aircraftList.children[index],
+    flight, marker: markerLayer.children[index],
   }]));
   aircraftInView = aircraft;
   showMarkerDetails = showMarkerDetails && replay && Boolean(selected);
@@ -1029,33 +1062,46 @@ function renderAircraft(aircraft) {
   document.querySelector('#aircraft-title').textContent = replay ? 'Replay aircraft' : live ? 'Nearby aircraft' : 'Demo aircraft';
   document.querySelector('#aircraft-count').textContent = `${aircraft.length} shown`;
   renderAltitudeChart(aircraft);
-  aircraftList.setAttribute('aria-label', replayRecording ? 'Recorded aircraft' : live ? 'Nearby aircraft, nearest first' : 'Fictional aircraft, nearest first');
+  aircraftTableScroll.hidden = !aircraft.length;
 
   aircraft.forEach((flight, index) => {
     const existing = previous.get(flight.id);
-    const { marker, row } = existing ?? createAircraftControls(flight.id);
-    const button = row.firstElementChild;
+    const { marker, row } = existing
+      ? { marker: existing.marker, row: aircraftRows.get(flight.id) }
+      : createAircraftControls(flight.id);
+    aircraftRows.set(flight.id, row);
     if (!existing || (existing.flight.heading === null) !== (flight.heading === null)) {
       const glyph = icon(flight.heading === null ? 'center' : 'plane');
       marker.querySelector('.marker-disc').innerHTML = glyph;
-      button.querySelector('.list-icon').innerHTML = glyph;
     }
     const kind = replay ? 'replay' : live ? 'live' : 'demo';
     marker.setAttribute('aria-label', `${flight.callsign}, ${kind} aircraft`);
     marker.querySelector('.marker-label').textContent = flight.callsign;
     marker.style.setProperty('--track', `${flight.heading ?? 0}deg`);
-    button.style.setProperty('--track', `${flight.heading ?? 0}deg`);
-    button.querySelector('.aircraft-name').textContent = flight.callsign;
-    button.querySelector('.aircraft-distance').textContent = `${distanceNumber.format(flight.distanceKm)} km`;
-    button.querySelector('.aircraft-altitude').textContent = flight.onGround ? 'On ground' : altitudeText(flight);
+    row.querySelector('.aircraft-select').textContent = flight.callsign;
+    row.querySelector('.aircraft-distance').textContent = `${distanceNumber.format(flight.distanceKm)} km`;
+    row.querySelector('.aircraft-altitude').textContent = altitudeText(flight);
+    row.querySelector('.aircraft-speed').textContent = Number.isFinite(flight.groundSpeedMps)
+      ? `${number.format(Math.round(flight.groundSpeedMps * knotsPerMeterPerSecond))} kt`
+      : 'Unknown';
+    const observation = row.querySelector('.aircraft-observation');
+    const date = new Date(flight.positionTime * 1000);
+    if (Number.isInteger(flight.positionTime) && flight.positionTime > 0 && Number.isFinite(date.valueOf())) {
+      observation.textContent = observationClock.format(date);
+      observation.title = date.toISOString().replace('T', ' ').replace('.000Z', ' UTC');
+    } else {
+      observation.textContent = 'Unknown';
+      observation.removeAttribute('title');
+    }
     if (markerLayer.children[index] !== marker) markerLayer.insertBefore(marker, markerLayer.children[index] ?? null);
-    if (aircraftList.children[index] !== row) aircraftList.insertBefore(row, aircraftList.children[index] ?? null);
     previous.delete(flight.id);
   });
-  for (const { marker, row } of previous.values()) {
+  for (const [id, { marker }] of previous) {
     marker.remove();
-    row.remove();
+    aircraftRows.get(id).remove();
+    aircraftRows.delete(id);
   }
+  sortAircraftRows();
   if (focused?.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true });
   updateSelection(selected ?? (replaySelectedId ? undefined : aircraft[0]));
   updatePositionAges();
@@ -1398,10 +1444,9 @@ function setReplayMode(mode) {
 }
 
 function updateAltitudeUnits() {
-  aircraftInView.forEach((aircraft, index) => {
-    const value = aircraftList.children[index].querySelector('.aircraft-altitude');
-    value.textContent = aircraft.onGround ? 'On ground' : altitudeText(aircraft);
-  });
+  for (const aircraft of aircraftInView) {
+    aircraftRows.get(aircraft.id).querySelector('.aircraft-altitude').textContent = altitudeText(aircraft);
+  }
   if (selectedAircraft) updateSelection(selectedAircraft);
   else renderReplayAltitudeChart();
   requestDraw();
@@ -1549,6 +1594,9 @@ function showDemo() {
 
 function applyLocation(location, mapKey, useWorldMap = false) {
   activeLocation = location;
+  observationClock = new Intl.DateTimeFormat('en-US', {
+    timeZone: location.timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  });
   activeMapKey = mapKey;
   if (location.areaLabel) {
     coordinateOption.textContent = location.name;
@@ -1702,7 +1750,7 @@ function useMyLocation() {
 
 function arrangeAircraftPanel() {
   if (narrowLayout.matches) altitudeChart.before(flightDetails);
-  else aircraftList.after(flightDetails);
+  else aircraftTableScroll.after(flightDetails);
 }
 
 narrowLayout.addEventListener('change', arrangeAircraftPanel);
@@ -1722,6 +1770,7 @@ for (const example of speedLegend.querySelectorAll('[data-speed-knots]')) {
   example.style.width = `${Number(example.dataset.speedKnots) * arrowPixelsPerKnot}px`;
 }
 callsignSearch.addEventListener('input', renderCurrentAircraft);
+for (const button of aircraftSortButtons) button.addEventListener('click', changeAircraftSort);
 altitudeUnits.addEventListener('change', updateAltitudeUnits);
 locationButton.addEventListener('click', useMyLocation);
 refreshButton.addEventListener('click', () => refreshAircraft());
