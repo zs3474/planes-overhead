@@ -58,6 +58,7 @@
         <label class="check-control" for="hide-ground"><input id="hide-ground" type="checkbox" checked>Hide ground aircraft</label>
         <button id="replay-mode" class="data-button" type="button" aria-pressed="false" aria-controls="replay-controls">Replay demo</button>
         <button id="use-demo" class="data-button" type="button" hidden>Use demo</button>
+        <button id="copy-map-view" class="data-button" type="button">Copy map view</button>
       </div>
       <div id="recording-controls" class="recording-controls" role="group" aria-label="OpenSky recording" hidden>
         <button id="start-recording" class="data-button" type="button">Start recording</button>
@@ -88,6 +89,10 @@
         OpenSky Network snapshot <time id="snapshot-time"></time>
       </p>
       <p id="refresh-status" class="notice" role="status" aria-atomic="true"></p>
+      <p id="map-share-status" class="notice" role="status" aria-atomic="true"></p>
+      <label id="map-share-fallback" class="coordinate-field map-share-fallback" for="map-share-url" hidden>Map view link
+        <input id="map-share-url" type="url" readonly>
+      </label>
     </section>
 
     <div class="workspace">
@@ -180,9 +185,9 @@
           <p id="callsign-status" class="notice" role="status"></p>
         </div>
         <ul id="aircraft-list" class="aircraft-list" aria-label="Fictional aircraft, nearest first"></ul>
-        <section class="flight-details" aria-labelledby="details-title">
+        <section id="flight-details" class="flight-details" aria-labelledby="details-title">
           <div class="details-heading">
-            <h3 id="details-title">Flight details</h3>
+            <h3 id="details-title" tabindex="-1">Flight details</h3>
             <div class="details-actions">
               <a class="view-map-link" href="#map">View map</a>
               <fieldset id="altitude-units" class="unit-toggle">

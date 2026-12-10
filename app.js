@@ -95,6 +95,7 @@ const callsignStatus = document.querySelector('#callsign-status');
 const altitudeChart = document.querySelector('#altitude-chart');
 const altitudeBands = altitudeChart.querySelectorAll('[data-altitude-band]');
 const flightDetails = document.querySelector('.flight-details');
+const flightDetailsTitle = document.querySelector('#details-title');
 const aircraftDetails = document.querySelector('#aircraft-details');
 const selectedPositionAge = document.querySelector('#selected-position-age');
 const positionAgeKey = document.querySelector('#position-age-key');
@@ -109,6 +110,10 @@ const recenter = document.querySelector('#recenter');
 const panMap = document.querySelector('#pan-map');
 const mobileMapTip = document.querySelector('#mobile-map-tip');
 const refreshButton = document.querySelector('#refresh');
+const copyMapViewButton = document.querySelector('#copy-map-view');
+const mapShareStatus = document.querySelector('#map-share-status');
+const mapShareFallback = document.querySelector('#map-share-fallback');
+const mapShareUrl = document.querySelector('#map-share-url');
 const searchAreaButton = document.querySelector('#search-area');
 const demoButton = document.querySelector('#use-demo');
 const replayModeButton = document.querySelector('#replay-mode');
@@ -187,7 +192,13 @@ const recordingDuration = 600_000;
 const recordingInterval = 30_000;
 const gapThreshold = recordingInterval / 1000 + 15;
 
-if (!cities[citySelect.value]) citySelect.value = 'new-york';
+const sharedView = new URLSearchParams(location.search);
+const sharedCity = sharedView.get('city');
+const sharedRadius = sharedView.get('radiusKm');
+if (Object.hasOwn(cities, sharedCity)) citySelect.value = sharedCity;
+if (!Object.hasOwn(cities, citySelect.value)) citySelect.value = 'new-york';
+if (Array.from(radiusSelect.options).some(({ value }) => value === sharedRadius)) radiusSelect.value = sharedRadius;
+let lastNamedCity = citySelect.value;
 let activeLocation = cities[citySelect.value];
 let activeMapKey;
 let radiusKm = Number(radiusSelect.value);
@@ -213,6 +224,8 @@ let replaySelectedId;
 let replayFrame = null;
 let replayStartedAt;
 let selectedAircraft;
+let flightDetailsDismissed = false;
+let flightDetailsOpener;
 let showMarkerDetails = false;
 let drag;
 let nextFrame = null;
@@ -883,10 +896,26 @@ function updateSelection(aircraft) {
 }
 
 function selectAircraft(aircraft) {
+  flightDetailsDismissed = false;
+  flightDetails.hidden = false;
   showMarkerDetails = true;
   if (selectedAircraft !== aircraft) updateSelection(aircraft);
   if (replayTracks) keepAircraftOnMap(aircraft);
   else moveCenter(aircraft.lat, aircraft.lon);
+  requestDraw();
+}
+
+function closeFlightDetails(event) {
+  if (event.key !== 'Escape' || event.defaultPrevented || flightDetails.hidden || (!selectedAircraft && !replaySelectedId)) return;
+  if (event.target === callsignSearch && callsignSearch.value) return;
+  event.preventDefault();
+  flightDetailsDismissed = true;
+  flightDetails.hidden = true;
+  showMarkerDetails = false;
+  const opener = flightDetailsOpener?.getClientRects().length
+    ? flightDetailsOpener
+    : aircraftList.querySelector('[aria-pressed="true"]') ?? map;
+  opener.focus();
   requestDraw();
 }
 
@@ -898,18 +927,25 @@ function keepAircraftOnMap(aircraft) {
 }
 
 function createAircraftControls(id) {
+  const openDetails = (event) => {
+    flightDetailsOpener = event.currentTarget;
+    selectAircraft(aircraftInView.find((flight) => flight.id === id));
+    if (event.detail === 0) flightDetailsTitle.focus();
+  };
   const marker = document.createElement('button');
   marker.type = 'button';
   marker.className = 'map-marker';
   marker.dataset.aircraftId = id;
   marker.innerHTML = '<span class="marker-disc"></span><span class="marker-label" aria-hidden="true"></span>';
-  marker.addEventListener('click', () => selectAircraft(aircraftInView.find((flight) => flight.id === id)));
+  marker.setAttribute('aria-controls', 'flight-details');
+  marker.addEventListener('click', openDetails);
 
   const row = document.createElement('li');
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'aircraft-row';
   button.dataset.aircraftId = id;
+  button.setAttribute('aria-controls', 'flight-details');
   button.innerHTML = `
     <span class="list-icon"></span>
     <span class="aircraft-name"></span>
@@ -918,9 +954,9 @@ function createAircraftControls(id) {
       <span class="aircraft-altitude"></span>
     </span>
     <span class="aircraft-position-age"></span>`;
-  button.addEventListener('click', () => {
-    selectAircraft(aircraftInView.find((flight) => flight.id === id));
-    if (narrowLayout.matches) {
+  button.addEventListener('click', (event) => {
+    openDetails(event);
+    if (narrowLayout.matches && event.detail !== 0) {
       const target = activeCallsignQuery() ? map : flightDetails;
       target.scrollIntoView({ block: 'nearest' });
     }
@@ -1167,7 +1203,7 @@ function renderCurrentAircraft() {
     .sort((a, b) => a.distanceKm - b.distanceKm || a.callsign.localeCompare(b.callsign));
   const noMatches = Boolean(query && !visibleAircraft.length);
   aircraftSearch.hidden = replayTracks !== null;
-  flightDetails.hidden = noMatches;
+  flightDetails.hidden = noMatches || flightDetailsDismissed;
   setNotice(callsignStatus, noMatches ? 'No callsign matches in the current area.' : '');
   renderAircraft(visibleAircraft);
 }
@@ -1260,6 +1296,8 @@ function toggleReplayPlayback() {
 
 function setReplayMode(mode) {
   pauseReplay();
+  flightDetailsDismissed = false;
+  flightDetailsOpener = undefined;
   if (replayPreviousLocation) {
     applyLocation(replayPreviousLocation.location, replayPreviousLocation.mapKey);
     replayPreviousLocation = undefined;
@@ -1502,8 +1540,30 @@ function showLocation(location, mapKey) {
 }
 
 function showCity() {
+  lastNamedCity = citySelect.value;
   setNotice(locationStatus, '');
   showLocation(cities[citySelect.value], citySelect.value);
+}
+
+async function copyMapView() {
+  const city = Object.hasOwn(cities, citySelect.value) ? citySelect.value : lastNamedCity;
+  const shareRadius = radiusKm;
+  const url = new URL(offline ? 'http://127.0.0.1:8000/' : location.href);
+  url.username = '';
+  url.password = '';
+  url.search = new URLSearchParams({ city, radiusKm: shareRadius });
+  url.hash = '';
+  mapShareFallback.hidden = true;
+  try {
+    await navigator.clipboard.writeText(url.href);
+    setNotice(mapShareStatus, `Copied a map link for ${cities[city].name} and a ${shareRadius} km radius.`);
+  } catch {
+    mapShareUrl.value = url.href;
+    mapShareFallback.hidden = false;
+    setNotice(mapShareStatus, 'Copy the selected map link below.');
+    mapShareUrl.focus();
+    mapShareUrl.select();
+  }
 }
 
 function coordinateLocation(mode, lat, longitude) {
@@ -1615,6 +1675,8 @@ callsignSearch.addEventListener('input', renderCurrentAircraft);
 altitudeUnits.addEventListener('change', updateAltitudeUnits);
 locationButton.addEventListener('click', useMyLocation);
 refreshButton.addEventListener('click', () => refreshAircraft());
+copyMapViewButton.addEventListener('click', copyMapView);
+document.addEventListener('keydown', closeFlightDetails);
 replayModeButton.addEventListener('click', () => setReplayMode(replayTracks && !replayRecording ? null : 'demo'));
 startRecordingButton.addEventListener('click', startRecording);
 stopRecordingButton.addEventListener('click', () => stopRecording(''));
@@ -1703,11 +1765,6 @@ map.addEventListener('lostpointercapture', (event) => {
 });
 
 map.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && showMarkerDetails) {
-    showMarkerDetails = false;
-    requestDraw();
-    return;
-  }
   if (event.target !== map || event.ctrlKey || event.metaKey || event.altKey) return;
   const directions = { ArrowLeft: [50, 0], ArrowRight: [-50, 0], ArrowUp: [0, 50], ArrowDown: [0, -50] };
   if (Object.hasOwn(directions, event.key)) {
