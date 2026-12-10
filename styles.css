@@ -134,7 +134,7 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
   background: var(--surface);
 }
 .coordinate-field { display: grid; gap: .3rem; min-width: 0; color: var(--muted); font-size: .875rem; }
-.coordinate-field input {
+.coordinate-field input, .aircraft-search input {
   width: 100%;
   min-width: 0;
   min-height: 2.75rem;
@@ -303,6 +303,11 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .altitude-bar { display: block; width: var(--altitude-bar-width, 0%); height: 100%; border-radius: inherit; background: var(--mint); }
 [data-altitude-band="missing"] .altitude-bar { background: #ffcf87; }
 .altitude-count { min-width: 2.25ch; color: var(--text); text-align: right; font: 650 .8125rem var(--mono); }
+.aircraft-search { display: grid; gap: .35rem; padding: .85rem .95rem; color: var(--muted); font-size: .875rem; }
+.aircraft-search[hidden] { display: none; }
+.aircraft-search label { color: var(--text); font-weight: 620; }
+.aircraft-search input::placeholder { color: var(--muted); }
+.aircraft-search .notice { padding-top: .2rem; }
 .aircraft-list { list-style: none; display: grid; gap: .4rem; max-height: min(24rem, 52vh); overflow-y: auto; margin: 0; padding: .95rem; }
 .aircraft-list:empty { display: none; }
 .empty-details { margin-top: .55rem; color: var(--muted); font-size: .88rem; }
@@ -424,7 +429,7 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
   .view-map-link { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--mint); font-size: .875rem; text-underline-offset: .16em; }
   .unit-toggle label span { min-width: 2.75rem; min-height: 2.75rem; }
   .aircraft-list { max-height: none; overflow: visible; padding: .75rem; }
-  .altitude-chart { padding-inline: .75rem; }
+  .altitude-chart, .aircraft-search { padding-inline: .75rem; }
   .aircraft-row { min-height: 3.2rem; }
   .aircraft-name { font-size: .94rem; }
   .aircraft-distance, .aircraft-altitude, .metrics dt { font-size: .875rem; }

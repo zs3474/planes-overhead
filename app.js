@@ -88,6 +88,9 @@ const ctx = canvas.getContext('2d');
 const markerLayer = document.querySelector('#aircraft-markers');
 const markerDetails = document.querySelector('#marker-details');
 const aircraftList = document.querySelector('#aircraft-list');
+const aircraftSearch = document.querySelector('#aircraft-search');
+const callsignSearch = document.querySelector('#callsign-search');
+const callsignStatus = document.querySelector('#callsign-status');
 const altitudeChart = document.querySelector('#altitude-chart');
 const altitudeBands = altitudeChart.querySelectorAll('[data-altitude-band]');
 const flightDetails = document.querySelector('.flight-details');
@@ -733,7 +736,8 @@ function updateSelection(aircraft) {
 function selectAircraft(aircraft) {
   showMarkerDetails = true;
   if (selectedAircraft !== aircraft) updateSelection(aircraft);
-  keepAircraftOnMap(aircraft);
+  if (replayTracks) keepAircraftOnMap(aircraft);
+  else moveCenter(aircraft.lat, aircraft.lon);
   requestDraw();
 }
 
@@ -766,7 +770,10 @@ function createAircraftControls(id) {
     </span>`;
   button.addEventListener('click', () => {
     selectAircraft(aircraftInView.find((flight) => flight.id === id));
-    if (narrowLayout.matches) flightDetails.scrollIntoView({ block: 'nearest' });
+    if (narrowLayout.matches) {
+      const target = activeCallsignQuery() ? map : flightDetails;
+      target.scrollIntoView({ block: 'nearest' });
+    }
   });
   row.append(button);
   return { marker, row };
@@ -991,15 +998,25 @@ function buildReplayTracks() {
   return tracks;
 }
 
+function activeCallsignQuery() {
+  return replayTracks ? '' : callsignSearch.value.trim().toUpperCase();
+}
+
 function renderCurrentAircraft() {
   const aircraft = replayTracks
     ? Array.from(replayTracks.values(), (track) => track[replaySecond])
     : lastSnapshot?.aircraft ?? demoSnapshot();
+  const query = activeCallsignQuery();
   const visibleAircraft = aircraft
     .filter((plane) => plane && (replayRecording || !hideGround.checked || !plane.onGround))
+    .filter((plane) => !query || plane.callsign.toUpperCase().includes(query))
     .map((plane) => ({ ...plane, distanceKm: distanceFromLocation(plane) }))
     .filter((plane) => replayRecording || plane.distanceKm <= radiusKm)
     .sort((a, b) => a.distanceKm - b.distanceKm || a.callsign.localeCompare(b.callsign));
+  const noMatches = Boolean(query && !visibleAircraft.length);
+  aircraftSearch.hidden = replayTracks !== null;
+  flightDetails.hidden = noMatches;
+  setNotice(callsignStatus, noMatches ? 'No callsign matches in the current area.' : '');
   renderAircraft(visibleAircraft);
 }
 
@@ -1435,6 +1452,7 @@ for (const field of coordinateFields) {
 }
 radiusSelect.addEventListener('change', changeRadius);
 hideGround.addEventListener('change', renderCurrentAircraft);
+callsignSearch.addEventListener('input', renderCurrentAircraft);
 altitudeUnits.addEventListener('change', updateAltitudeUnits);
 locationButton.addEventListener('click', useMyLocation);
 refreshButton.addEventListener('click', () => refreshAircraft());

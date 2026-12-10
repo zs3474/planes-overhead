@@ -166,6 +166,11 @@
             </dd>
           </dl>
         </section>
+        <div id="aircraft-search" class="aircraft-search">
+          <label for="callsign-search">Search by callsign</label>
+          <input id="callsign-search" type="search" placeholder="Full or partial callsign" autocomplete="off" autocapitalize="off" spellcheck="false" aria-controls="aircraft-list">
+          <p id="callsign-status" class="notice" role="status"></p>
+        </div>
         <ul id="aircraft-list" class="aircraft-list" aria-label="Fictional aircraft, nearest first"></ul>
         <section class="flight-details" aria-labelledby="details-title">
           <div class="details-heading">

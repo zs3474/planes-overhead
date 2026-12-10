@@ -30,6 +30,8 @@ Open **Custom coordinates** to enter decimal degrees and choose **Set center**. 
 7. **Aircraft by altitude** counts the same filtered aircraft as the list. The middle band includes 10,000 and 30,000 ft. Aircraft with unavailable altitude appear under **Missing altitude**.
 8. **Vertical motion** comes from the aircraft’s reported vertical rate. Rates from −100 to +100 ft/min are **Approximately level**. Rates outside that range are **Climbing** or **Descending**. A missing rate appears as **Unknown**.
 
+Type any part of a callsign in **Search by callsign** to filter the loaded live or demo aircraft. Matches appear on the map and in the list. Select a match to center the map on it, and clear the search to show all aircraft allowed by the current radius and ground filter.
+
 If the page asks for an updated server, stop the running process with **Control-C**, run `python3 server.py` in the same Terminal window, then click **Refresh**. The restart loads support for OpenSky’s vertical-rate field.
 
 If a refresh fails after live data loaded, the badge changes to **Older live data**. The map keeps the last successful snapshot and its timestamps until a refresh succeeds or you change locations or choose **Use demo**. If the first refresh fails, the page stays in Demo mode. You can also double-click `index.html` in Finder for an offline demo.
