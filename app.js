@@ -102,6 +102,12 @@ const airportOverlay = document.querySelector('#airport-overlay');
 const airportSource = document.querySelector('#airport-source');
 const airportSummary = document.querySelector('#map-airports');
 const airportMarkerLayer = document.querySelector('#airport-markers');
+const airportDetails = document.querySelector('#airport-details');
+const airportName = document.querySelector('#airport-name');
+const airportCode = document.querySelector('#airport-code');
+const airportLocation = document.querySelector('#airport-location');
+const airportTraffic = document.querySelector('#airport-traffic');
+const closeAirportButton = document.querySelector('#close-airport-details');
 const airportWeatherCard = document.querySelector('#airport-weather');
 const weatherAirport = document.querySelector('#weather-airport');
 const airportWeatherStatus = document.querySelector('#airport-weather-status');
@@ -202,6 +208,7 @@ const minZoom = 0.75;
 const maxZoom = 4;
 const clusterZoomLimit = 2.2;
 const clusterDistance = 56;
+const airportTrafficRadiusKm = 10;
 const narrowLayout = window.matchMedia('(max-width: 49rem)');
 const demoReplayDuration = Number(replaySlider.max);
 const demoReplayFileFormat = 'planes-overhead-demo-replay';
@@ -252,6 +259,8 @@ let flightDetailsOpener;
 let showMarkerDetails = false;
 let drag;
 let selectedAirport = '';
+let airportRadiusOutline;
+let airportDetailsOpener;
 let airportOptionsKey;
 let airportWeatherRequest;
 let pickingSpot = false;
@@ -276,11 +285,11 @@ function wrapLongitude(lon) {
   return (lon % 360 + 540) % 360 - 180;
 }
 
-function distanceFromLocation({ lat, lon }) {
-  const dLat = (lat - activeLocation.lat) * radians;
-  const dLon = wrapLongitude(lon - activeLocation.lon) * radians;
+function distanceFromLocation({ lat, lon }, center = activeLocation) {
+  const dLat = (lat - center.lat) * radians;
+  const dLon = wrapLongitude(lon - center.lon) * radians;
   const a = Math.sin(dLat / 2) ** 2
-    + Math.cos(activeLocation.lat * radians) * Math.cos(lat * radians) * Math.sin(dLon / 2) ** 2;
+    + Math.cos(center.lat * radians) * Math.cos(lat * radians) * Math.sin(dLon / 2) ** 2;
   return 2 * earthRadiusKm * Math.asin(Math.sqrt(Math.min(1, a)));
 }
 
@@ -295,9 +304,13 @@ function destination({ lat, lon }, bearing, arc) {
   return { lat: endLat / radians, lon: wrapLongitude(lon + dLon / radians) };
 }
 
+function circleOutline(center, radius) {
+  const arc = radius / earthRadiusKm;
+  return Array.from({ length: 128 }, (_, index) => destination(center, 2 * Math.PI * index / 128, arc));
+}
+
 function updateRadiusOutline() {
-  const arc = radiusKm / earthRadiusKm;
-  radiusOutline = Array.from({ length: 128 }, (_, index) => destination(activeLocation, 2 * Math.PI * index / 128, arc));
+  radiusOutline = circleOutline(activeLocation, radiusKm);
   radiusExtent = {
     lat: Math.max(...radiusOutline.map(({ lat }) => Math.abs(lat - activeLocation.lat))),
     lon: Math.max(...radiusOutline.map(({ lon }) => Math.abs(wrapLongitude(lon - activeLocation.lon)))),
@@ -368,8 +381,8 @@ function drawGeography(scale, center) {
   ctx.restore();
 }
 
-function drawRadius(scale) {
-  const points = radiusOutline.map(({ lat, lon }) => project(lat, lon));
+function traceRadius(outline, scale) {
+  const points = outline.map(({ lat, lon }) => project(lat, lon, scale));
   const maxJump = 180 * scale * longitudeFactor;
   let crossesEdge = false;
   let previous = points[0];
@@ -384,8 +397,12 @@ function drawRadius(scale) {
     }
     previous = point;
   }
-  if (!crossesEdge) {
-    ctx.closePath();
+  if (!crossesEdge) ctx.closePath();
+  return !crossesEdge;
+}
+
+function drawRadius(scale) {
+  if (traceRadius(radiusOutline, scale)) {
     ctx.fillStyle = '#65f0cb0c';
     ctx.fill();
   }
@@ -394,6 +411,17 @@ function drawRadius(scale) {
   ctx.strokeStyle = '#83e7cbbb';
   ctx.stroke();
   ctx.setLineDash([]);
+}
+
+function drawAirportRadius(scale) {
+  if (!airportRadiusOutline) return;
+  if (traceRadius(airportRadiusOutline, scale)) {
+    ctx.fillStyle = '#ffd18a13';
+    ctx.fill();
+  }
+  ctx.lineWidth = 1.25;
+  ctx.strokeStyle = '#ffd18a99';
+  ctx.stroke();
 }
 
 function drawRadar(center, scale) {
@@ -511,41 +539,41 @@ function reserveMapLabel(occupied, x, y, halfWidth) {
 }
 
 function drawAirports(occupied, scale) {
-  const namesInView = [];
   const markers = [];
   const latitudeSpan = view.height / (2 * scale);
-  ctx.save();
-  ctx.font = '600 11px system-ui';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
   for (const [index, [code, name, lat, lon]] of mapAirports.entries()) {
     if (Math.abs(lat - view.lat) > latitudeSpan) continue;
     const { x, y } = project(lat, lon, scale);
-    if (x < 6 || x > view.width - 6 || y < 6 || y > view.height - 6) continue;
-    namesInView.push(`${code}, ${name}`);
-    markers.push({ key: String(index), x, y, label: `${code} · ${name}` });
-    ctx.fillStyle = '#f6d394';
-    ctx.strokeStyle = '#182b36';
-    occupied.push([x - 6, y - 6, x + 6, y + 6]);
+    if (x < 8 || x > view.width - 8 || y < 8 || y > view.height - 8) continue;
+    const key = String(index);
+    const edge = key === selectedAirport ? 16 : 13;
+    markers.push({ key, x, y, code, label: `${code} · ${name}`, edge });
+    occupied.push([x - edge, y - edge, x + edge, y + edge]);
+  }
 
-    const shortName = name.replace(/ International Airport$/, ' Intl').replace(/ Airport$/, '');
-    for (const label of [`${code} · ${shortName}`, code]) {
-      const halfWidth = ctx.measureText(label).width / 2 + 4;
-      const candidates = [
-        [x + halfWidth + 9, y], [x - halfWidth - 9, y], [x, y + 16], [x, y - 16],
-        [x + halfWidth + 28, y], [x - halfWidth - 28, y], [x, y - 32], [x, y + 53],
-      ];
-      const position = candidates.find(([labelX, labelY]) => reserveMapLabel(occupied, labelX, labelY, halfWidth));
-      if (!position) continue;
-      ctx.lineWidth = 3;
-      ctx.strokeText(label, ...position);
-      ctx.fillText(label, ...position);
-      break;
-    }
+  ctx.save();
+  ctx.font = '700 11px system-ui';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#18222b';
+  const selected = markers.find((marker) => marker.key === selectedAirport);
+  const labelOrder = selected ? [selected, ...markers.filter((marker) => marker !== selected)] : markers;
+  for (const marker of labelOrder) {
+    const { x, y, code, edge } = marker;
+    const halfWidth = ctx.measureText(code).width / 2 + 4;
+    const offset = edge + halfWidth + 3;
+    const candidates = [[x + offset, y], [x - offset, y]];
+    if (marker === selected || view.zoom >= 1) candidates.push([x, y + edge + 12], [x, y - edge - 12]);
+    const position = candidates.find(([labelX, labelY]) => reserveMapLabel(occupied, labelX, labelY, halfWidth));
+    if (!position) continue;
+    ctx.fillStyle = marker === selected ? '#fff0d2' : '#f6d394';
+    ctx.strokeText(code, ...position);
+    ctx.fillText(code, ...position);
   }
   ctx.restore();
-  const summary = namesInView.length ? `Airports in view. ${namesInView.join('. ')}.` : 'No airports in this view.';
+  const summary = markers.length ? `Airports in view. ${markers.map(({ label }) => label).join('. ')}.` : 'No airports in this view.';
   if (airportSummary.textContent !== summary) airportSummary.textContent = summary;
   renderAirportControls(markers);
 }
@@ -559,11 +587,14 @@ function renderAirportControls(markers) {
       marker.type = 'button';
       marker.className = 'airport-marker';
       marker.dataset.airport = key;
-      marker.setAttribute('aria-label', `Weather for ${label}`);
-      marker.title = `Weather for ${label}`;
-      marker.addEventListener('click', () => {
-        selectAirportWeather(key);
-        airportWeatherCard.scrollIntoView({ block: 'nearest' });
+      marker.setAttribute('aria-label', label);
+      marker.setAttribute('aria-controls', 'airport-details airport-weather');
+      marker.title = label;
+      marker.innerHTML = '<span class="airport-symbol" aria-hidden="true"></span>';
+      marker.addEventListener('click', (event) => {
+        selectAirport(key, marker);
+        if (event.detail === 0) airportName.focus({ preventScroll: true });
+        airportDetails.scrollIntoView({ block: 'nearest' });
       });
       airportMarkerLayer.append(marker);
     }
@@ -673,6 +704,7 @@ function drawMap() {
   ctx.fillRect(0, 0, view.width, view.height);
   drawGeography(scale, center);
   drawRadar(center, scale);
+  drawAirportRadius(scale);
   drawReplayTrail(scale);
 
   const selectedIndex = aircraftInView.indexOf(selectedAircraft);
@@ -762,18 +794,48 @@ function updateAirportOverlay() {
   airportWeatherCard.hidden = !airportOverlay.checked;
   if (!airportOverlay.checked) {
     airportMarkerLayer.replaceChildren();
-    selectAirportWeather('');
+    selectAirport('');
   }
   requestDraw();
+}
+
+function selectAirport(key, opener) {
+  selectedAirport = key;
+  weatherAirport.value = key;
+  airportDetailsOpener = opener;
+  airportDetails.hidden = !key;
+  airportRadiusOutline = undefined;
+  if (key) {
+    const [code, name, lat, lon] = mapAirports[Number(key)];
+    airportCode.textContent = code;
+    airportName.textContent = name;
+    airportLocation.textContent = `${formatCoordinate(lat, 'N', 'S')} · ${formatCoordinate(lon, 'E', 'W')}`;
+    airportRadiusOutline = circleOutline({ lat, lon }, airportTrafficRadiusKm);
+    updateAirportTraffic();
+  }
+  requestDraw();
+  selectAirportWeather(key);
+}
+
+function updateAirportTraffic() {
+  if (!selectedAirport) return;
+  const [, , lat, lon] = mapAirports[Number(selectedAirport)];
+  const center = { lat, lon };
+  const count = aircraftInView.filter((aircraft) => distanceFromLocation(aircraft, center) <= airportTrafficRadiusKm).length;
+  const text = `${number.format(count)} aircraft within ${airportTrafficRadiusKm} km · map data`;
+  if (airportTraffic.textContent !== text) airportTraffic.textContent = text;
+}
+
+function closeAirportDetails() {
+  const opener = airportDetailsOpener?.isConnected ? airportDetailsOpener : weatherAirport;
+  selectAirport('');
+  opener.focus({ preventScroll: true });
 }
 
 async function selectAirportWeather(key) {
   airportWeatherRequest?.abort();
   airportWeatherRequest = undefined;
-  selectedAirport = key;
-  weatherAirport.value = key;
   airportWeatherReport.hidden = true;
-  requestDraw();
   if (!key) {
     setNotice(airportWeatherStatus, 'Select an airport to see its latest report.');
     return;
@@ -1204,6 +1266,7 @@ function renderAircraft(aircraft) {
     flight, marker: markerLayer.children[index],
   }]));
   aircraftInView = aircraft;
+  updateAirportTraffic();
   showMarkerDetails = showMarkerDetails && replay && Boolean(selected);
   markerLayer.classList.toggle('is-live', live);
   document.querySelector('#aircraft-title').textContent = replay ? 'Replay aircraft' : live ? 'Nearby aircraft' : 'Demo aircraft';
@@ -1900,6 +1963,7 @@ function showDemo() {
 }
 
 function applyLocation(location, mapKey, useWorldMap = false) {
+  if (selectedAirport && (location.lat !== activeLocation.lat || location.lon !== activeLocation.lon)) selectAirport('');
   activeLocation = location;
   observationClock = new Intl.DateTimeFormat('en-US', {
     timeZone: location.timeZone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
@@ -2073,7 +2137,8 @@ radiusSelect.addEventListener('change', changeRadius);
 hideGround.addEventListener('change', renderCurrentAircraft);
 speedOverlay.addEventListener('change', updateSpeedOverlay);
 airportOverlay.addEventListener('change', updateAirportOverlay);
-weatherAirport.addEventListener('change', () => selectAirportWeather(weatherAirport.value));
+weatherAirport.addEventListener('change', () => selectAirport(weatherAirport.value, weatherAirport));
+closeAirportButton.addEventListener('click', closeAirportDetails);
 for (const example of speedLegend.querySelectorAll('[data-speed-knots]')) {
   example.style.width = `${Number(example.dataset.speedKnots) * arrowPixelsPerKnot}px`;
 }
@@ -2088,6 +2153,12 @@ document.addEventListener('keydown', (event) => {
     event.preventDefault();
     setMapPicking(false);
     mapPickButton.focus();
+    return;
+  }
+  if (event.key === 'Escape' && selectedAirport
+      && [airportDetails, airportMarkerLayer, airportWeatherCard].some((region) => region.contains(event.target))) {
+    event.preventDefault();
+    closeAirportDetails();
     return;
   }
   closeFlightDetails(event);

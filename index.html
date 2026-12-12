@@ -145,13 +145,24 @@
             <button type="button" id="recenter" aria-label="Recenter on New York City" title="Recenter on New York City"><svg class="icon" aria-hidden="true"><use href="#center-icon"/></svg></button>
           </div>
         </div>
+        <section id="airport-details" class="airport-details" aria-labelledby="airport-name" hidden>
+          <div class="airport-details-heading">
+            <span id="airport-code" class="airport-code"></span>
+            <h3 id="airport-name" tabindex="-1"></h3>
+          </div>
+          <button id="close-airport-details" class="airport-details-close data-button" type="button" aria-label="Close airport details">&times;</button>
+          <div class="airport-details-meta">
+            <p id="airport-location" class="airport-location"></p>
+            <p id="airport-traffic" class="airport-traffic"></p>
+          </div>
+        </section>
         <div class="map-footer">
           <span class="pointer-instructions">Drag to pan <span aria-hidden="true">·</span> Scroll to zoom</span>
           <span class="touch-instructions">Drag to pan <span aria-hidden="true">·</span> Use + / − to zoom</span>
           <span id="mobile-map-tip" class="mobile-map-tip">Turn on Pan map to drag.</span>
           <span id="map-instructions" class="screen-reader-only">Use the arrow keys to pan, plus and minus to zoom, or Tab to reach aircraft, groups, and map controls. Select a group to zoom in.</span>
           <label class="check-control map-overlay-control" for="speed-overlay"><input id="speed-overlay" type="checkbox" aria-controls="map speed-legend">Speed and direction</label>
-          <label class="check-control map-overlay-control" for="airport-overlay"><input id="airport-overlay" type="checkbox" aria-controls="map map-airports airport-weather">Airports</label>
+          <label class="check-control map-overlay-control" for="airport-overlay"><input id="airport-overlay" type="checkbox" aria-controls="map map-airports airport-details airport-weather">Airports</label>
           <span id="position-age-key" class="position-age-key" hidden>Position 30+ seconds old</span>
           <a id="map-source" href="https://www.census.gov/geographies/mapping-files/time-series/geo.html" target="_blank" rel="noopener noreferrer">U.S. Census Bureau</a>
           <a id="airport-source" href="https://ourairports.com/data/" target="_blank" rel="noopener noreferrer" hidden>Airport data from OurAirports</a>

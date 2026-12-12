@@ -89,9 +89,11 @@ Select **Pick a spot on the map**, then click or tap a point to move the search 
 
 Turn on **Speed and direction** below the map to draw arrows along each aircraft’s true track. Faster ground speeds produce proportionally longer arrows. The legend shows examples in knots. A stationary aircraft or one missing speed or track has no arrow. Restart the local server to load ground speed if it was running before this update.
 
-Turn on **Airports** below the map to show names and codes for nearby large and medium airports. The overlay starts off and works offline with the bundled public-domain airport data. [OurAirports data](https://ourairports.com/data/)
+Turn on **Airports** below the map to show amber runway markers for nearby large and medium airports. Short airport codes appear where they fit and disappear when the map gets crowded as you zoom out. The overlay starts off and works offline with the bundled public-domain airport data. [OurAirports data](https://ourairports.com/data/)
 
-Select an airport’s diamond on the map or use the picker in **Airport Weather**. The card shows reported wind, prevailing visibility, and the observation time from the latest Aviation Weather Center METAR. It shows **Weather unavailable** if the station has no report from the last two hours. Weather requires internet access and the local server. [Aviation Weather Center Data API](https://aviationweather.gov/data/api/)
+Select an airport marker or use the picker below the map. The selected airport lights up, and the details panel shows its name, code, and coordinates. The amber circle marks the 10 km area used to count nearby aircraft from the current map data and filters.
+
+**Airport Weather** shows reported wind, prevailing visibility, and the observation time from the latest Aviation Weather Center METAR. It shows **Weather unavailable** if the station has no report from the last two hours. Weather requires internet access and the local server. [Aviation Weather Center Data API](https://aviationweather.gov/data/api/)
 
 On a phone, swipe over the map to scroll the page or turn on **Pan map** to drag the map itself. The map buttons sit directly below it. Flight details appear above the aircraft list, and **View map** takes you back to the highlighted plane.
 
