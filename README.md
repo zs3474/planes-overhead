@@ -55,6 +55,8 @@ The selected plane’s trail runs from the start of replay to its highlighted ma
 
 Click **Replay altitude** in **Flight details** to pause and jump to that time. The chart follows the selected aircraft and the **ft / m** setting. You can also tab to the chart and use the arrow keys to seek while keeping the chart in view.
 
+Click **Save this replay** during a Demo replay to download a JSON file with the full timeline, selected aircraft, and playback position. Use **Import demo replay** to open that file later. Playback starts paused at the saved time, with the same aircraft observations, map center, radius, and altitude unit. The file stays on your device and includes the coordinates used to center the replay.
+
 Select **Replay demo** again to return to Demo mode or your previous live snapshot. Select **Refresh** to request live aircraft. The replay also works offline.
 
 ## Optional OpenSky API client

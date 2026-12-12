@@ -128,6 +128,11 @@ const mapPickInstructions = document.querySelector('#map-pick-instructions');
 const mapPickTarget = document.querySelector('#map-pick-target');
 const demoButton = document.querySelector('#use-demo');
 const replayModeButton = document.querySelector('#replay-mode');
+const importDemoReplayButton = document.querySelector('#import-demo-replay');
+const demoReplayFileInput = document.querySelector('#demo-replay-file');
+const demoReplayFileStatus = document.querySelector('#demo-replay-file-status');
+const demoReplayActions = document.querySelector('#demo-replay-actions');
+const saveDemoReplayButton = document.querySelector('#save-demo-replay');
 const replayControls = document.querySelector('#replay-controls');
 const replayPlayback = document.querySelector('#replay-playback');
 const replaySlider = document.querySelector('#replay-time');
@@ -170,6 +175,7 @@ const coordinateFields = [
 const radiusSelect = document.querySelector('#radius-select');
 const hideGround = document.querySelector('#hide-ground');
 const altitudeUnits = document.querySelector('#altitude-units');
+const altitudeFeetOption = document.querySelector('#altitude-feet');
 const altitudeMeters = document.querySelector('#altitude-meters');
 const mapRadius = document.querySelector('#map-radius');
 const coordinateOption = new Option('', 'coordinates');
@@ -198,6 +204,8 @@ const clusterZoomLimit = 2.2;
 const clusterDistance = 56;
 const narrowLayout = window.matchMedia('(max-width: 49rem)');
 const demoReplayDuration = Number(replaySlider.max);
+const demoReplayFileFormat = 'planes-overhead-demo-replay';
+const demoReplayFileLimit = 2 * 1024 * 1024;
 const replaySpeed = 10;
 const replayPlotInset = 8;
 const recordingDuration = 600_000;
@@ -233,7 +241,7 @@ let replayTracks = null;
 let replayDuration = demoReplayDuration;
 let recording = null;
 let replayRecording = null;
-let replayPreviousLocation;
+let replayPreviousView;
 let replaySecond = 0;
 let replaySelectedId;
 let replayFrame = null;
@@ -1420,6 +1428,140 @@ function buildReplayTracks() {
   return tracks;
 }
 
+function replayViewSettings() {
+  return { radiusKm, hideGround: hideGround.checked, altitudeUnit: altitudeMeters.checked ? 'm' : 'ft' };
+}
+
+function applyReplayViewSettings(settings) {
+  radiusKm = settings.radiusKm;
+  radiusSelect.value = radiusKm;
+  hideGround.checked = settings.hideGround;
+  (settings.altitudeUnit === 'm' ? altitudeMeters : altitudeFeetOption).checked = true;
+}
+
+function saveDemoReplay() {
+  if (!replayTracks || replayRecording) return;
+  const city = citySelect.value;
+  const center = Object.hasOwn(cities, city) ? { city } : { lat: activeLocation.lat, lon: activeLocation.lon };
+  const tracks = Array.from(replayTracks.values(), (track) => {
+    const { id, callsign, onGround = false } = track[0];
+    const samples = track.map(({ lat, lon, altitudeFeet, heading, groundSpeedMps, verticalRateMps }) => ({
+      lat, lon, altitudeFeet, heading, groundSpeedMps, verticalRateMps: verticalRateMps ?? null,
+    }));
+    return { id, callsign, onGround, samples };
+  });
+  const file = {
+    format: demoReplayFileFormat, version: 1, center, settings: replayViewSettings(),
+    durationSeconds: replayDuration, elapsedSeconds: replaySecond, selectedId: replaySelectedId ?? null, tracks,
+  };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(file)], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'planes-overhead-demo-replay.json';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function numberInRange(value, min, max) {
+  return Number.isFinite(value) && value >= min && value <= max;
+}
+
+function readDemoReplay(text) {
+  let file;
+  try {
+    file = JSON.parse(text);
+  } catch {
+    throw new Error('The file isn’t readable JSON. Choose a file downloaded with Save this replay.');
+  }
+  if (file?.format !== demoReplayFileFormat) {
+    throw new Error('Choose a Planes Overhead demo replay downloaded with Save this replay.');
+  }
+  if (file.version !== 1) throw new Error('This version of the demo replay file is unsupported.');
+
+  const { center, settings, durationSeconds, elapsedSeconds, selectedId, tracks } = file;
+  let replayLocation;
+  let mapKey;
+  if (Object.hasOwn(cities, center?.city)) {
+    mapKey = center.city;
+    replayLocation = cities[mapKey];
+  } else if (numberInRange(center?.lat, -90, 90) && numberInRange(center?.lon, -180, 180)) {
+    replayLocation = coordinateLocation('custom', center.lat, center.lon);
+    mapKey = replayLocation.mapKey;
+  } else {
+    throw new Error('The file is missing a valid map center.');
+  }
+  if (![25, 50, 100].includes(settings?.radiusKm) || typeof settings.hideGround !== 'boolean'
+      || !['ft', 'm'].includes(settings.altitudeUnit)) {
+    throw new Error('The file has invalid replay settings.');
+  }
+  if (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > demoReplayDuration
+      || !Number.isInteger(elapsedSeconds) || elapsedSeconds < 0 || elapsedSeconds > durationSeconds) {
+    throw new Error('The file has an invalid replay timeline.');
+  }
+  if (!Array.isArray(tracks) || tracks.length < 1 || tracks.length > 32) {
+    throw new Error('The file is missing valid aircraft tracks.');
+  }
+
+  const replayTracks = new Map();
+  for (const track of tracks) {
+    if (!track || typeof track.id !== 'string' || !/^demo-[a-z0-9-]{1,40}$/.test(track.id) || replayTracks.has(track.id)
+        || typeof track.callsign !== 'string' || !/^[A-Z0-9]{1,16}$/.test(track.callsign) || typeof track.onGround !== 'boolean'
+        || !Array.isArray(track.samples) || track.samples.length !== durationSeconds + 1) {
+      throw new Error('The file contains an incomplete or invalid aircraft track.');
+    }
+    const { id, callsign, onGround } = track;
+    const samples = track.samples.map((sample) => {
+      const { lat, lon, altitudeFeet, heading, groundSpeedMps, verticalRateMps } = sample ?? {};
+      if (!numberInRange(lat, -90, 90) || !numberInRange(lon, -180, 180)
+          || (altitudeFeet !== null && !numberInRange(altitudeFeet, -100000, 100000))
+          || (heading !== null && !numberInRange(heading, 0, 359))
+          || (groundSpeedMps !== null && !numberInRange(groundSpeedMps, 0, 1000))
+          || (verticalRateMps !== null && !numberInRange(verticalRateMps, -1000, 1000))) {
+        throw new Error(`The file contains an invalid observation for ${callsign}.`);
+      }
+      return { id, callsign, onGround, lat, lon, altitudeFeet, heading, groundSpeedMps, verticalRateMps };
+    });
+    replayTracks.set(id, samples);
+  }
+  if (selectedId !== null && !replayTracks.has(selectedId)) {
+    throw new Error('The saved aircraft is missing from the replay.');
+  }
+  return { location: replayLocation, mapKey, settings, durationSeconds, elapsedSeconds, selectedId, tracks: replayTracks };
+}
+
+async function importDemoReplay() {
+  const [file] = demoReplayFileInput.files;
+  if (!file) return;
+  setNotice(demoReplayFileStatus, 'Opening demo replay…');
+  try {
+    if (file.size > demoReplayFileLimit) throw new Error('The replay file is larger than 2 MB. Choose a file downloaded with Save this replay.');
+    let text;
+    try {
+      text = await file.text();
+    } catch {
+      throw new Error('Couldn’t read the file. Choose it again or try another replay file.');
+    }
+    if (demoReplayFileInput.files[0] !== file) return;
+    const replay = readDemoReplay(text);
+    if (currentRequest) throw new Error('Wait for the aircraft refresh to finish, then import the file again.');
+    setMapPicking(false);
+    locationRequest = null;
+    locationButton.disabled = false;
+    setNotice(locationStatus, '');
+    setReplayMode('demo', replay);
+    setNotice(demoReplayFileStatus, 'Demo replay opened at its saved time.');
+    replaySlider.focus();
+  } catch (error) {
+    if (demoReplayFileInput.files[0] === file) {
+      setNotice(demoReplayFileStatus, `Couldn’t open the demo replay. ${error.message}`, true);
+    }
+  } finally {
+    if (demoReplayFileInput.files[0] === file) demoReplayFileInput.value = '';
+  }
+}
+
 function activeCallsignQuery() {
   return replayTracks ? '' : callsignSearch.value.trim().toUpperCase();
 }
@@ -1528,24 +1670,30 @@ function toggleReplayPlayback() {
   replayFrame = requestAnimationFrame(advanceReplay);
 }
 
-function setReplayMode(mode) {
+function setReplayMode(mode, demoFile) {
   pauseReplay();
   flightDetailsDismissed = false;
   flightDetailsOpener = undefined;
-  if (replayPreviousLocation) {
-    applyLocation(replayPreviousLocation.location, replayPreviousLocation.mapKey);
-    replayPreviousLocation = undefined;
+  if (replayPreviousView) {
+    const { location, mapKey, settings } = replayPreviousView;
+    if (settings) {
+      applyReplayViewSettings(settings);
+      setNotice(demoReplayFileStatus, '');
+    }
+    applyLocation(location, mapKey);
+    replayPreviousView = undefined;
   }
   replayRecording = mode === 'recorded' ? recording : null;
   replayControls.hidden = !mode;
   replayCoverage.hidden = !replayRecording;
+  demoReplayActions.hidden = mode !== 'demo';
   replayModeButton.setAttribute('aria-pressed', String(mode === 'demo'));
   replayRecordingButton.setAttribute('aria-pressed', String(Boolean(replayRecording)));
   replayDuration = demoReplayDuration;
   replayTracks = null;
   replaySelectedId = undefined;
   if (replayRecording) {
-    replayPreviousLocation = { location: activeLocation, mapKey: activeMapKey };
+    replayPreviousView = { location: activeLocation, mapKey: activeMapKey };
     applyLocation(replayRecording.location, replayRecording.mapKey, true);
     const observations = replayRecording.observations;
     const start = observations[0].positionTime;
@@ -1564,6 +1712,13 @@ function setReplayMode(mode) {
     replayTracks = new Map([[replaySelectedId, track]]);
     replayRange.textContent = `${replayRecording.callsign} · ${formatSnapshotTime(new Date(start * 1000))} – ${formatSnapshotTime(new Date(end * 1000))}`;
     replayGaps.textContent = gaps.length ? `Coverage gaps at ${gaps.join(', ')}` : 'No missed samples in the recorded range.';
+  } else if (demoFile) {
+    replayPreviousView = { location: activeLocation, mapKey: activeMapKey, settings: replayViewSettings() };
+    applyReplayViewSettings(demoFile.settings);
+    applyLocation(demoFile.location, demoFile.mapKey);
+    replayDuration = demoFile.durationSeconds;
+    replaySelectedId = demoFile.selectedId ?? undefined;
+    replayTracks = demoFile.tracks;
   } else if (mode === 'demo') {
     replayTracks = buildReplayTracks();
   }
@@ -1574,7 +1729,8 @@ function setReplayMode(mode) {
   replayAltitudeEnd.textContent = formatReplayTime(replayDuration);
   resetMap();
   if (mode) {
-    seekReplay(0);
+    seekReplay(demoFile?.elapsedSeconds ?? 0);
+    if (demoFile && selectedAircraft) keepAircraftOnMap(selectedAircraft);
   } else {
     renderCurrentAircraft();
   }
@@ -1769,7 +1925,7 @@ function applyLocation(location, mapKey, useWorldMap = false) {
 }
 
 function showLocation(location, mapKey) {
-  if (replayRecording) setReplayMode(null);
+  if (replayPreviousView) setReplayMode(null);
   locationRequest = null;
   locationButton.disabled = false;
   applyLocation(location, mapKey);
@@ -1927,6 +2083,9 @@ document.addEventListener('keydown', (event) => {
   closeFlightDetails(event);
 });
 replayModeButton.addEventListener('click', () => setReplayMode(replayTracks && !replayRecording ? null : 'demo'));
+saveDemoReplayButton.addEventListener('click', saveDemoReplay);
+importDemoReplayButton.addEventListener('click', () => demoReplayFileInput.click());
+demoReplayFileInput.addEventListener('change', importDemoReplay);
 startRecordingButton.addEventListener('click', startRecording);
 stopRecordingButton.addEventListener('click', () => stopRecording(''));
 replayRecordingButton.addEventListener('click', () => {

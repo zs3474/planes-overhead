@@ -177,6 +177,8 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .replay-timing { color: var(--muted); font: 600 .76rem var(--mono); white-space: nowrap; }
 #replay-elapsed { color: var(--text); }
 .replay-speed { margin-inline-start: .35rem; color: var(--mint); }
+.demo-replay-actions { grid-column: 1 / -1; }
+.demo-replay-actions .data-button { min-height: 2.75rem; }
 .replay-coverage { grid-column: 1 / -1; color: var(--muted); font: .75rem/1.55 var(--mono); }
 #replay-gaps { color: #ffcf87; }
 .map-pick-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .42rem .75rem; padding: .48rem .85rem; border-block-start: 1px solid var(--border); }
