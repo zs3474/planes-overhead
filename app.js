@@ -1288,7 +1288,8 @@ function updateRecordingControls() {
   const count = recording.observations.length;
   const phase = active ? 'Recording' : 'Recording stopped for';
   const summary = `${phase} ${recording.callsign} · ${count} ${count === 1 ? 'observation' : 'observations'}.`;
-  setNotice(recordingStatus, `${summary} ${recording.message}`.trim(), recording.error);
+  const schedule = active ? 'Checks OpenSky about every 30 seconds.' : '';
+  setNotice(recordingStatus, [summary, recording.message, schedule].filter(Boolean).join(' '), recording.error);
 }
 
 function stopRecording(message, error = false) {
@@ -1297,9 +1298,12 @@ function stopRecording(message, error = false) {
   clearTimeout(recording.nextPoll);
   clearTimeout(recording.endTimer);
   recording.controller?.abort();
-  const eligibility = recording.observations.length < 2 ? ' Replay needs at least two valid positions.' : '';
-  recording.message = `${message}${eligibility}`;
-  recording.error = error;
+  const needsPositions = recording.observations.length < 2;
+  const lastResult = needsPositions && !error ? recording.message : '';
+  const eligibility = needsPositions
+    ? 'Replay needs 2 positions with different times. Refresh, choose a moving aircraft with a recently updated position, and wait for 2 observations.' : '';
+  recording.message = [message, lastResult, eligibility].filter(Boolean).join(' ');
+  recording.error = error || (needsPositions && recording.error);
   updateRecordingControls();
   if (document.activeElement === stopRecordingButton) {
     const nextButton = replayRecordingButton.hidden ? startRecordingButton : replayRecordingButton;
@@ -1360,13 +1364,13 @@ async function pollRecording(session) {
     }
     const saved = saveObservation(session, payload.observation);
     session.missed = !saved;
-    session.message = saved ? 'Checking OpenSky about every 30 seconds.' : 'No new position from OpenSky. Checking again in 30 seconds.';
+    session.message = saved ? '' : 'OpenSky hasn’t returned a new position for this aircraft.';
     session.error = false;
   } catch (error) {
     if (!session.active) return;
     session.missed = true;
     const reason = error instanceof TypeError ? 'Couldn’t reach the local server.' : error.message;
-    session.message = `${reason} Checking again in 30 seconds.`;
+    session.message = reason;
     session.error = true;
   } finally {
     session.controller = null;
@@ -1388,9 +1392,15 @@ function startRecording() {
   };
   recording = session;
   session.endTimer = setTimeout(() => stopRecording('Reached the 10-minute limit.'), recordingDuration);
+  const age = positionAge(selectedAircraft, Date.now() / 1000);
+  const saved = age !== null && age < olderPositionSeconds && saveObservation(session, selectedAircraft);
+  if (saved) {
+    session.message = 'Saved the recent position shown on the map.';
+    session.nextPoll = setTimeout(() => pollRecording(session), recordingInterval);
+  }
   updateRecordingControls();
   stopRecordingButton.focus();
-  pollRecording(session);
+  if (!saved) pollRecording(session);
 }
 
 function demoSnapshot() {
