@@ -89,6 +89,8 @@ Turn on **Speed and direction** below the map to draw arrows along each aircraft
 
 Turn on **Airports** below the map to show names and codes for nearby large and medium airports. The overlay starts off and works offline with the bundled public-domain airport data. [OurAirports data](https://ourairports.com/data/)
 
+Select an airport’s diamond on the map or use the picker in **Airport Weather**. The card shows reported wind, prevailing visibility, and the observation time from the latest Aviation Weather Center METAR. It shows **Weather unavailable** if the station has no report from the last two hours. Weather requires internet access and the local server. [Aviation Weather Center Data API](https://aviationweather.gov/data/api/)
+
 On a phone, swipe over the map to scroll the page or turn on **Pan map** to drag the map itself. The map buttons sit directly below it. Flight details appear above the aircraft list, and **View map** takes you back to the highlighted plane.
 
 The regional basemaps use simplified 2024 county boundaries and primary roads from the U.S. Census Bureau. Locations outside these regions use Natural Earth’s world basemap. [Cartographic boundary files](https://www.census.gov/geographies/mapping-files/2024/geo/carto-boundary-file.html) · [TIGER/Line primary roads](https://www2.census.gov/geo/tiger/TIGER2024/PRIMARYROADS/) · [Natural Earth](https://www.naturalearthdata.com/)

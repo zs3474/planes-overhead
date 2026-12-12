@@ -101,6 +101,14 @@ const speedLegend = document.querySelector('#speed-legend');
 const airportOverlay = document.querySelector('#airport-overlay');
 const airportSource = document.querySelector('#airport-source');
 const airportSummary = document.querySelector('#map-airports');
+const airportMarkerLayer = document.querySelector('#airport-markers');
+const airportWeatherCard = document.querySelector('#airport-weather');
+const weatherAirport = document.querySelector('#weather-airport');
+const airportWeatherStatus = document.querySelector('#airport-weather-status');
+const airportWeatherReport = document.querySelector('#airport-weather-report');
+const airportWind = document.querySelector('#airport-wind');
+const airportVisibility = document.querySelector('#airport-visibility');
+const airportObserved = document.querySelector('#airport-observed');
 const coordinates = document.querySelector('#map-coordinates');
 const scaleBar = document.querySelector('#scale');
 const scaleLabel = document.querySelector('#scale-label');
@@ -235,6 +243,9 @@ let flightDetailsDismissed = false;
 let flightDetailsOpener;
 let showMarkerDetails = false;
 let drag;
+let selectedAirport = '';
+let airportOptionsKey;
+let airportWeatherRequest;
 let pickingSpot = false;
 let pickPress;
 let nextFrame = null;
@@ -493,29 +504,21 @@ function reserveMapLabel(occupied, x, y, halfWidth) {
 
 function drawAirports(occupied, scale) {
   const namesInView = [];
+  const markers = [];
   const latitudeSpan = view.height / (2 * scale);
   ctx.save();
   ctx.font = '600 11px system-ui';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
-  for (const [code, name, lat, lon] of mapAirports) {
+  for (const [index, [code, name, lat, lon]] of mapAirports.entries()) {
     if (Math.abs(lat - view.lat) > latitudeSpan) continue;
     const { x, y } = project(lat, lon, scale);
     if (x < 6 || x > view.width - 6 || y < 6 || y > view.height - 6) continue;
     namesInView.push(`${code}, ${name}`);
-
-    ctx.beginPath();
-    ctx.moveTo(x, y - 5);
-    ctx.lineTo(x + 5, y);
-    ctx.lineTo(x, y + 5);
-    ctx.lineTo(x - 5, y);
-    ctx.closePath();
+    markers.push({ key: String(index), x, y, label: `${code} · ${name}` });
     ctx.fillStyle = '#f6d394';
     ctx.strokeStyle = '#182b36';
-    ctx.lineWidth = 1.5;
-    ctx.fill();
-    ctx.stroke();
     occupied.push([x - 6, y - 6, x + 6, y + 6]);
 
     const shortName = name.replace(/ International Airport$/, ' Intl').replace(/ Airport$/, '');
@@ -536,6 +539,45 @@ function drawAirports(occupied, scale) {
   ctx.restore();
   const summary = namesInView.length ? `Airports in view. ${namesInView.join('. ')}.` : 'No airports in this view.';
   if (airportSummary.textContent !== summary) airportSummary.textContent = summary;
+  renderAirportControls(markers);
+}
+
+function renderAirportControls(markers) {
+  const previous = new Map(Array.from(airportMarkerLayer.children, (marker) => [marker.dataset.airport, marker]));
+  for (const { key, x, y, label } of markers) {
+    let marker = previous.get(key);
+    if (!marker) {
+      marker = document.createElement('button');
+      marker.type = 'button';
+      marker.className = 'airport-marker';
+      marker.dataset.airport = key;
+      marker.setAttribute('aria-label', `Weather for ${label}`);
+      marker.title = `Weather for ${label}`;
+      marker.addEventListener('click', () => {
+        selectAirportWeather(key);
+        airportWeatherCard.scrollIntoView({ block: 'nearest' });
+      });
+      airportMarkerLayer.append(marker);
+    }
+    marker.style.left = `${x}px`;
+    marker.style.top = `${y}px`;
+    marker.setAttribute('aria-pressed', String(key === selectedAirport));
+    previous.delete(key);
+  }
+  for (const marker of previous.values()) marker.remove();
+
+  const options = [...markers];
+  if (selectedAirport && !options.some(({ key }) => key === selectedAirport)) {
+    const [code, name] = mapAirports[Number(selectedAirport)];
+    options.unshift({ key: selectedAirport, label: `${code} · ${name}` });
+  }
+  const key = options.map((airport) => airport.key).join(',');
+  if (airportOptionsKey !== key) {
+    airportOptionsKey = key;
+    const prompt = options.length ? 'Choose an airport' : 'No airports in this view';
+    weatherAirport.replaceChildren(new Option(prompt, ''), ...options.map((airport) => new Option(airport.label, airport.key)));
+    weatherAirport.value = selectedAirport;
+  }
 }
 
 function drawPlaces(markerPoints, scale) {
@@ -709,7 +751,70 @@ function updateSpeedOverlay() {
 function updateAirportOverlay() {
   airportSource.hidden = !airportOverlay.checked;
   airportSummary.hidden = !airportOverlay.checked;
+  airportWeatherCard.hidden = !airportOverlay.checked;
+  if (!airportOverlay.checked) {
+    airportMarkerLayer.replaceChildren();
+    selectAirportWeather('');
+  }
   requestDraw();
+}
+
+async function selectAirportWeather(key) {
+  airportWeatherRequest?.abort();
+  airportWeatherRequest = undefined;
+  selectedAirport = key;
+  weatherAirport.value = key;
+  airportWeatherReport.hidden = true;
+  requestDraw();
+  if (!key) {
+    setNotice(airportWeatherStatus, 'Select an airport to see its latest report.');
+    return;
+  }
+
+  const [code, , , , station = code] = mapAirports[Number(key)];
+  if (offline) {
+    setNotice(airportWeatherStatus, 'Airport weather unavailable. Start the local server to load reports.');
+    return;
+  }
+  const unavailable = `Weather unavailable for ${code}. No report from the last 2 hours.`;
+  if (!/^[A-Z]{4}$/.test(station)) {
+    setNotice(airportWeatherStatus, `Weather unavailable for ${code}. No METAR station is listed.`);
+    return;
+  }
+
+  const controller = new AbortController();
+  airportWeatherRequest = controller;
+  setNotice(airportWeatherStatus, `Loading the latest report for ${code}…`);
+  try {
+    const params = new URLSearchParams({ station });
+    const response = await fetch(`/api/airport-weather?${params}`, { signal: controller.signal });
+    if (response.status === 404) throw new Error('Restart the local server with python3 server.py to load airport weather.');
+    if (!response.ok) throw new Error('Couldn’t reach the Aviation Weather Center.');
+    const { report } = await response.json();
+    if (airportWeatherRequest !== controller) return;
+    if (report === null) {
+      setNotice(airportWeatherStatus, unavailable);
+      return;
+    }
+
+    const direction = report.windDirection;
+    const speed = report.windSpeedKt;
+    const gust = report.windGustKt;
+    const wind = [direction === 'VRB' ? 'Variable' : Number.isFinite(direction) ? `${String(direction).padStart(3, '0')}° true` : '',
+      Number.isFinite(speed) ? `${speed} kt` : '', Number.isFinite(gust) ? `gusts ${gust} kt` : ''].filter(Boolean);
+    const observed = new Date(report.observedAt);
+    if (!Number.isFinite(observed.valueOf())) throw new Error('The report has no valid observation time.');
+    airportWind.textContent = speed === 0 && !gust ? 'Calm' : wind.join(' · ') || 'Unavailable';
+    airportVisibility.textContent = report.visibility ?? 'Unavailable';
+    airportObserved.dateTime = observed.toISOString();
+    airportObserved.textContent = formatSnapshotTime(observed);
+    airportWeatherReport.hidden = false;
+    setNotice(airportWeatherStatus, `Latest METAR for ${code} (${station}).`);
+  } catch (error) {
+    if (airportWeatherRequest === controller) setNotice(airportWeatherStatus, `Weather unavailable for ${code}. ${error.message}`);
+  } finally {
+    if (airportWeatherRequest === controller) airportWeatherRequest = undefined;
+  }
 }
 
 function moveCenter(lat, lon) {
@@ -1802,6 +1907,7 @@ radiusSelect.addEventListener('change', changeRadius);
 hideGround.addEventListener('change', renderCurrentAircraft);
 speedOverlay.addEventListener('change', updateSpeedOverlay);
 airportOverlay.addEventListener('change', updateAirportOverlay);
+weatherAirport.addEventListener('change', () => selectAirportWeather(weatherAirport.value));
 for (const example of speedLegend.querySelectorAll('[data-speed-knots]')) {
   example.style.width = `${Number(example.dataset.speedKnots) * arrowPixelsPerKnot}px`;
 }

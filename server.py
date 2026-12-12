@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 import re
 from threading import Lock
-from time import monotonic
+from time import monotonic, time
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -30,6 +30,8 @@ CITY_CENTERS = {
 RADIUS_OPTIONS = ("25", "50", "100")
 EARTH_RADIUS_KM = 6371.0088
 STATES_URL = "https://opensky-network.org/api/states/all"
+METAR_URL = "https://aviationweather.gov/api/site/metar"
+METAR_MAX_AGE_HOURS = 2
 TOKEN_URL = (
     "https://auth.opensky-network.org/auth/realms/opensky-network"
     "/protocol/openid-connect/token"
@@ -53,11 +55,61 @@ class NoRedirects(HTTPRedirectHandler):
 def request_json(url, *, data=None, headers=None):
     request = Request(url, data=data, headers={"Accept": "application/json", **(headers or {})})
     with build_opener(NoRedirects()).open(request, timeout=8) as response:
-        return json.load(response)
+        return None if response.status == 204 else json.load(response)
 
 
 def finite_number(value):
     return type(value) in (int, float) and math.isfinite(value)
+
+
+def metar_visibility(raw_report):
+    # Read the prevailing visibility group before remarks or runway reports.
+    if not isinstance(raw_report, str):
+        return None
+    wind = re.search(
+        r"(?:^|\s)(?:\d{3}|VRB|///)(?:\d{2,3}|//)(?:G(?:\d{2,3}|//))?(?:KT|MPS|KMH)\b",
+        raw_report.partition(" RMK ")[0],
+    )
+    if not wind:
+        return None
+    groups = raw_report[wind.end():].lstrip()
+    groups = re.sub(r"^\d{3}V\d{3}\s+", "", groups, count=1)
+    miles = re.match(r"([MP]?)(\d+\s+\d+/\d+|\d+/\d+|\d+(?:\.\d+)?)SM(?=\s|=|$)", groups)
+    if miles:
+        qualifier = {"M": "<", "P": ">", "": ""}[miles[1]]
+        return f"{qualifier}{miles[2]} sm"
+    metric = re.match(r"(\d{4})(?:NDV)?(?=\s|=|$)", groups)
+    if re.match(r"CAVOK(?=\s|=|$)", groups) or (metric and metric[1] == "9999"):
+        return "10 km or more"
+    if metric:
+        meters = int(metric[1])
+        return f"{meters:,} m" if meters else "<50 m"
+    return None
+
+
+def airport_weather(station):
+    query = urlencode({"ids": station, "format": "json", "hours": METAR_MAX_AGE_HOURS})
+    reports = request_json(f"{METAR_URL}?{query}", headers={"User-Agent": "Planes Overhead (local airport weather)"})
+    if reports is None:
+        return None
+    if not isinstance(reports, list):
+        raise ValueError("Invalid METAR response")
+    now = time()
+    recent = (report for report in reports if isinstance(report, dict) and report.get("icaoId") == station
+              and finite_number(report.get("obsTime")) and now - METAR_MAX_AGE_HOURS * 3600 <= report["obsTime"] <= now + 60)
+    report = max(recent, key=lambda item: item["obsTime"], default=None)
+    if report is None:
+        return None
+    direction = report.get("wdir")
+    speed = report.get("wspd")
+    gust = report.get("wgst")
+    return {
+        "observedAt": datetime.fromtimestamp(report["obsTime"], timezone.utc).isoformat(),
+        "windDirection": direction if direction == "VRB" or (finite_number(direction) and 0 <= direction <= 360) else None,
+        "windSpeedKt": speed if finite_number(speed) and speed >= 0 else None,
+        "windGustKt": gust if finite_number(gust) and gust > 0 else None,
+        "visibility": metar_visibility(report.get("rawOb")),
+    }
 
 
 def device_center(query):
@@ -309,6 +361,20 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         if url.path in PUBLIC_FILES:
             self.serve_page(url.path)
+        elif url.path == "/api/airport-weather":
+            if self.headers.get("Sec-Fetch-Site") == "cross-site":
+                self.send_json(403, {"error": "Open the local Planes Overhead page to view airport weather."})
+                return
+            station = parse_qs(url.query, keep_blank_values=True).get("station", [])
+            if len(station) != 1 or not re.fullmatch(r"[A-Z]{4}", station[0]):
+                self.send_json(400, {"error": "Choose a valid airport weather station."})
+                return
+            try:
+                weather = airport_weather(station[0])
+            except (TimeoutError, URLError, ValueError, OverflowError, OSError):
+                self.send_json(502, {"error": "Couldn’t load a report from the Aviation Weather Center."})
+            else:
+                self.send_json(200, {"report": weather})
         elif url.path in ("/api/aircraft", "/api/aircraft/observation"):
             if self.headers.get("Sec-Fetch-Site") == "cross-site":
                 self.send_json(403, {"error": "Open the local Planes Overhead page to refresh."})

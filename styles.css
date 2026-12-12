@@ -201,9 +201,12 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .map:focus-visible { outline-offset: -3px; }
 .map.is-dragging { cursor: grabbing; }
 .map.is-picking-spot, .map.is-picking-spot.is-pannable { cursor: crosshair; touch-action: pan-y pinch-zoom; }
-.map.is-picking-spot :is(.map-marker, .marker-label, .map-cluster) { pointer-events: none; }
-#basemap, .aircraft-markers, .aircraft-clusters { position: absolute; inset: 0; width: 100%; height: 100%; }
-.aircraft-markers, .aircraft-clusters { pointer-events: none; }
+.map.is-picking-spot :is(.map-marker, .marker-label, .map-cluster, .airport-marker) { pointer-events: none; }
+#basemap, .aircraft-markers, .aircraft-clusters, .airport-markers { position: absolute; inset: 0; width: 100%; height: 100%; }
+.aircraft-markers, .aircraft-clusters, .airport-markers { pointer-events: none; }
+.airport-marker { position: absolute; display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; transform: translate(-50%, -50%); border: 0; border-radius: 50%; background: transparent; pointer-events: auto; }
+.airport-marker::before { content: ''; width: .48rem; height: .48rem; transform: rotate(45deg); border: 1.5px solid #182b36; border-radius: 2px; background: #f6d394; }
+.airport-marker:hover::before, .airport-marker[aria-pressed="true"]::before { box-shadow: 0 0 0 3px #f6d39450; }
 .map-cluster {
   position: absolute;
   display: grid;
@@ -317,6 +320,17 @@ h1 { font-size: clamp(2.35rem, 5.1vw, 3.65rem); line-height: 1.03; font-weight: 
 .map-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .35rem .75rem; padding: .72rem 1rem; color: var(--muted); font-size: .78rem; line-height: 1.45; }
 .map-footer a { color: inherit; text-underline-offset: .17em; }
 .map-footer a:hover { color: var(--mint); }
+.airport-weather { display: grid; gap: .65rem; padding: .9rem 1rem; border-top: 1px solid var(--border); }
+.airport-weather[hidden], .airport-weather-report[hidden] { display: none; }
+.airport-weather-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .3rem .65rem; }
+.airport-weather-heading h3 { font-size: .95rem; }
+.airport-weather-heading a, .airport-weather .notice { color: var(--muted); font-size: .8rem; }
+.airport-weather-heading a { text-underline-offset: .16em; }
+.airport-weather .select-control select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.airport-weather-report { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .45rem; margin: 0; }
+.airport-weather-report div { padding: .45rem .55rem; border: 1px solid var(--border); border-radius: .4rem; background: #101623; }
+.airport-weather-report dt { color: var(--muted); font-size: .78rem; }
+.airport-weather-report dd { margin: .22rem 0 0; font: .8rem var(--mono); }
 .map-footer .map-overlay-control { min-height: 0; font-size: inherit; white-space: nowrap; }
 .speed-legend { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: .35rem 1.1rem; padding-top: .45rem; border-top: 1px solid var(--border); }
 .speed-legend[hidden] { display: none; }

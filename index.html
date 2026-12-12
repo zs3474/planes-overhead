@@ -121,6 +121,7 @@
         <div class="map-frame">
           <div id="map" class="map" role="region" aria-label="Interactive map of New York City" aria-describedby="map-radius map-instructions map-pick-instructions" tabindex="0">
             <canvas id="basemap" aria-hidden="true"></canvas>
+            <div id="airport-markers" class="airport-markers"></div>
             <div id="aircraft-clusters" class="aircraft-clusters"></div>
             <div id="aircraft-markers" class="aircraft-markers"></div>
             <div id="marker-details" class="marker-details" aria-hidden="true" hidden></div>
@@ -144,7 +145,7 @@
           <span id="mobile-map-tip" class="mobile-map-tip">Turn on Pan map to drag.</span>
           <span id="map-instructions" class="screen-reader-only">Use the arrow keys to pan, plus and minus to zoom, or Tab to reach aircraft, groups, and map controls. Select a group to zoom in.</span>
           <label class="check-control map-overlay-control" for="speed-overlay"><input id="speed-overlay" type="checkbox" aria-controls="map speed-legend">Speed and direction</label>
-          <label class="check-control map-overlay-control" for="airport-overlay"><input id="airport-overlay" type="checkbox" aria-controls="map map-airports">Airports</label>
+          <label class="check-control map-overlay-control" for="airport-overlay"><input id="airport-overlay" type="checkbox" aria-controls="map map-airports airport-weather">Airports</label>
           <span id="position-age-key" class="position-age-key" hidden>Position 30+ seconds old</span>
           <a id="map-source" href="https://www.census.gov/geographies/mapping-files/time-series/geo.html" target="_blank" rel="noopener noreferrer">U.S. Census Bureau</a>
           <a id="airport-source" href="https://ourairports.com/data/" target="_blank" rel="noopener noreferrer" hidden>Airport data from OurAirports</a>
@@ -155,6 +156,21 @@
             <span><i class="speed-legend-arrow" data-speed-knots="400" aria-hidden="true"></i>400 kt</span>
           </div>
         </div>
+        <section id="airport-weather" class="airport-weather" aria-labelledby="airport-weather-title" hidden>
+          <div class="airport-weather-heading">
+            <h3 id="airport-weather-title">Airport Weather</h3>
+            <a href="https://aviationweather.gov/data/api/" target="_blank" rel="noopener noreferrer">Aviation Weather Center METAR</a>
+          </div>
+          <label class="select-control" for="weather-airport">Airport
+            <select id="weather-airport"></select>
+          </label>
+          <p id="airport-weather-status" class="notice" role="status" aria-atomic="true">Select an airport to see its latest report.</p>
+          <dl id="airport-weather-report" class="airport-weather-report" hidden>
+            <div><dt>Wind</dt><dd id="airport-wind"></dd></div>
+            <div><dt>Visibility</dt><dd id="airport-visibility"></dd></div>
+            <div><dt>Observed</dt><dd><time id="airport-observed"></time></dd></div>
+          </dl>
+        </section>
       </section>
 
       <aside class="panel aircraft-panel" aria-labelledby="aircraft-title">
