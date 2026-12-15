@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: planes-overhead
+    runtime: python
+    plan: free
+    buildCommand: python3 -B -c "import server"
+    startCommand: python3 server.py
+    healthCheckPath: /
+    envVars:
+      - key: PLANES_OVERHEAD_HOST
+        value: 0.0.0.0
+      - key: PLANES_OVERHEAD_LIVE_AIRCRAFT
+        value: "0"

@@ -236,6 +236,7 @@ let landPaths;
 let roadPath;
 const view = { lat: activeLocation.lat, lon: activeLocation.lon, zoom: 1, width: 0, height: 0 };
 const offline = location.protocol === 'file:';
+const liveAircraftEnabled = !offline && document.querySelector('meta[name="planes-overhead-live"]').content === 'enabled';
 let aircraftInView = [];
 let aircraftSortKey = 'distanceKm';
 let aircraftSortDirection = 'ascending';
@@ -750,7 +751,7 @@ function mapCenterChanged() {
 }
 
 function updateMapSearchControls() {
-  searchAreaButton.hidden = offline || pickingSpot || Boolean(replayRecording) || !mapCenterChanged();
+  searchAreaButton.hidden = !liveAircraftEnabled || pickingSpot || Boolean(replayRecording) || !mapCenterChanged();
   searchAreaButton.disabled = Boolean(currentRequest);
   mapPickButton.disabled = Boolean(currentRequest);
 }
@@ -1337,7 +1338,7 @@ function formatSnapshotTime(date) {
 }
 
 function updateRecordingControls() {
-  const live = !offline && !replayTracks && Boolean(lastSnapshot);
+  const live = liveAircraftEnabled && !replayTracks && Boolean(lastSnapshot);
   const active = Boolean(recording?.active);
   const ready = !active && recording?.observations.length >= 2;
   recordingControls.hidden = !live && !recording;
@@ -1445,7 +1446,7 @@ async function pollRecording(session) {
 }
 
 function startRecording() {
-  if (offline || replayTracks || !lastSnapshot || currentRequest || recording?.active
+  if (!liveAircraftEnabled || replayTracks || !lastSnapshot || currentRequest || recording?.active
       || !/^[0-9a-f]{6}$/.test(selectedAircraft?.id)) return;
   const session = {
     id: selectedAircraft.id, callsign: selectedAircraft.callsign,
@@ -1847,6 +1848,7 @@ function updateRefreshNotice() {
   const needsSpeedUpdate = speedOverlay.checked && lastSnapshot?.aircraft.length > 0
     && lastSnapshot.aircraft.every((plane) => !Object.hasOwn(plane, 'groundSpeedMps'));
   if (offline) messages.push('Start the local server to refresh live aircraft.');
+  else if (!liveAircraftEnabled) messages.push('This public preview uses fictional aircraft. Airport weather is available.');
   if (refreshFailure) {
     messages.push('Refresh failed.', lastSnapshot ? 'Showing the last successful snapshot.' : 'Still in Demo mode.', refreshFailure);
   }
@@ -1869,7 +1871,7 @@ function changeRadius() {
 }
 
 async function refreshAircraft(searchedArea = null) {
-  if (currentRequest || offline) return;
+  if (currentRequest || !liveAircraftEnabled) return;
   setMapPicking(false);
   if (replayTracks) setReplayMode(null);
   const center = searchedArea ?? activeLocation;
@@ -1958,7 +1960,7 @@ function showDemo() {
   renderCurrentAircraft();
   updateLiveStatus();
   updateRefreshNotice();
-  refreshButton.disabled = offline;
+  refreshButton.disabled = !liveAircraftEnabled;
   replayModeButton.disabled = false;
 }
 
@@ -2021,14 +2023,17 @@ async function copyMapView() {
   url.password = '';
   url.search = new URLSearchParams({ city, radiusKm: shareRadius });
   url.hash = '';
+  const local = /^127(?:\.\d+){3}$/.test(url.hostname) || url.hostname.endsWith('.localhost')
+    || ['localhost', '[::1]', '0.0.0.0'].includes(url.hostname);
+  const note = local ? ' This preview link only works on this computer. Copy from the published site to share it.' : '';
   mapShareFallback.hidden = true;
   try {
     await navigator.clipboard.writeText(url.href);
-    setNotice(mapShareStatus, `Copied a map link for ${cities[city].name} and a ${shareRadius} km radius.`);
+    setNotice(mapShareStatus, `Copied a map link for ${cities[city].name} and a ${shareRadius} km radius.${note}`);
   } catch {
     mapShareUrl.value = url.href;
     mapShareFallback.hidden = false;
-    setNotice(mapShareStatus, 'Copy the selected map link below.');
+    setNotice(mapShareStatus, `Copy the selected map link below.${note}`);
     mapShareUrl.focus();
     mapShareUrl.select();
   }

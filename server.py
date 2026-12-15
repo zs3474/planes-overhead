@@ -30,6 +30,7 @@ CITY_CENTERS = {
 RADIUS_OPTIONS = ("25", "50", "100")
 EARTH_RADIUS_KM = 6371.0088
 STATES_URL = "https://opensky-network.org/api/states/all"
+LIVE_AIRCRAFT_ENABLED = os.getenv("PLANES_OVERHEAD_LIVE_AIRCRAFT", "1") == "1"
 METAR_URL = "https://aviationweather.gov/api/site/metar"
 METAR_MAX_AGE_HOURS = 2
 TOKEN_URL = (
@@ -348,7 +349,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def serve_page(self, path):
         filename, content_type = PUBLIC_FILES[path]
-        self.send_content(200, content_type, (ROOT / filename).read_bytes())
+        data = (ROOT / filename).read_bytes()
+        if filename == "index.html" and not LIVE_AIRCRAFT_ENABLED:
+            data = data.replace(
+                b'name="planes-overhead-live" content="enabled"',
+                b'name="planes-overhead-live" content="disabled"',
+            )
+        self.send_content(200, content_type, data)
 
     def do_HEAD(self):
         path = urlsplit(self.path).path
@@ -376,6 +383,9 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.send_json(200, {"report": weather})
         elif url.path in ("/api/aircraft", "/api/aircraft/observation"):
+            if not LIVE_AIRCRAFT_ENABLED:
+                self.send_json(403, {"error": "Live aircraft are disabled on this deployment."})
+                return
             if self.headers.get("Sec-Fetch-Site") == "cross-site":
                 self.send_json(403, {"error": "Open the local Planes Overhead page to refresh."})
                 return
@@ -411,9 +421,11 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    with ThreadingHTTPServer(("127.0.0.1", 8000), Handler) as server:
+    host = os.getenv("PLANES_OVERHEAD_HOST", "127.0.0.1")
+    port = int(os.getenv("PORT", "8000"))
+    with ThreadingHTTPServer((host, port), Handler) as server:
         server.opensky = OpenSkyClient(os.getenv("OPENSKY_CLIENT_ID", ""), os.getenv("OPENSKY_CLIENT_SECRET", ""))
-        print("Planes Overhead is running at http://127.0.0.1:8000/", flush=True)
+        print(f"Planes Overhead is listening on {host}:{server.server_port}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

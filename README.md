@@ -21,6 +21,12 @@ python3 server.py
 
 Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) in your browser. A fresh visit starts in New York in **Demo mode**. Press **Control-C** in the terminal to stop the server. For an offline demo, open [index.html](index.html) directly in your browser. Live aircraft and airport weather require the server and internet access.
 
+## Publish a classroom preview
+
+The [Render Blueprint](render.yaml) runs the Python server on a free web service and keeps airport weather available. Connect the GitHub repository under **New → Blueprint**, deploy `main`, then copy the HTTPS URL shown for the service. After idle periods, the free instance may take about a minute to wake up. [Render Blueprint setup](https://render.com/docs/infrastructure-as-code) · [Render free web services](https://render.com/docs/free)
+
+The public Blueprint disables the aircraft API. Demo mode, Demo replay and replay files, map sharing, and airport weather remain available. Enable `PLANES_OVERHEAD_LIVE_AIRCRAFT=1` on the host after confirming written permission for operational OpenSky use. If authentication is needed, configure the API client variables in the host’s environment settings. [OpenSky terms](https://opensky-network.org/about/terms-of-use)
+
 ## Demo and Live modes
 
 | Feature | Demo mode | Live mode |
