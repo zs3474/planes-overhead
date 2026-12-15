@@ -63,7 +63,7 @@
         <button id="use-demo" class="data-button" type="button" hidden>Use demo</button>
         <button id="copy-map-view" class="data-button" type="button">Copy map view</button>
       </div>
-      <div id="recording-controls" class="recording-controls" role="group" aria-label="OpenSky recording" hidden>
+      <div id="recording-controls" class="recording-controls" role="group" aria-label="Live aircraft recording" hidden>
         <button id="start-recording" class="data-button" type="button">Start recording</button>
         <button id="stop-recording" class="data-button" type="button" hidden>Stop recording</button>
         <button id="replay-recording" class="data-button" type="button" aria-pressed="false" aria-controls="replay-controls" hidden>Replay recording</button>
@@ -89,8 +89,9 @@
       <p id="live-update" class="notice" role="status" aria-atomic="true" hidden>
         Last successful update <time id="last-update-time"></time>
         <span aria-hidden="true"> · </span>
-        OpenSky Network snapshot <time id="snapshot-time"></time>
+        <span id="snapshot-source"></span> <time id="snapshot-time"></time>
       </p>
+      <p id="adsb-credit" class="notice" hidden>Aircraft data from <a href="https://www.adsb.lol/" target="_blank" rel="noopener noreferrer">adsb.lol</a> under the <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener noreferrer">Open Database License (ODbL)</a>.</p>
       <p id="refresh-status" class="notice" role="status" aria-atomic="true"></p>
       <p id="demo-replay-file-status" class="notice" role="status" aria-atomic="true"></p>
       <p id="map-share-status" class="notice" role="status" aria-atomic="true"></p>

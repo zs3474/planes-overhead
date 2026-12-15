@@ -1,4 +1,4 @@
-"""Run the local Planes Overhead site and fetch nearby aircraft from OpenSky."""
+"""Serve Planes Overhead and fetch aircraft from the configured live feed."""
 
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -30,6 +30,8 @@ CITY_CENTERS = {
 RADIUS_OPTIONS = ("25", "50", "100")
 EARTH_RADIUS_KM = 6371.0088
 STATES_URL = "https://opensky-network.org/api/states/all"
+ADSB_LOL_URL = "https://api.adsb.lol/v2"
+ADSB_LOL_CACHE_SECONDS = 12
 LIVE_AIRCRAFT_ENABLED = os.getenv("PLANES_OVERHEAD_LIVE_AIRCRAFT", "1") == "1"
 METAR_URL = "https://aviationweather.gov/api/site/metar"
 METAR_MAX_AGE_HOURS = 2
@@ -40,7 +42,7 @@ TOKEN_URL = (
 FEET_PER_METER = 1 / 0.3048
 
 
-class OpenSkyError(Exception):
+class AircraftFeedError(Exception):
     def __init__(self, status, message, retry_after=None):
         super().__init__(message)
         self.status = status
@@ -215,19 +217,21 @@ def aircraft_snapshot(payload, bounds, center, radius_km, include_ground=False):
     return {"snapshotAt": snapshot_at, "aircraft": aircraft}
 
 
-def upstream_error(error, *, token_request=False):
+def upstream_error(error, *, source="OpenSky", token_request=False):
     status = error.code
     retry_after = error.headers.get("X-Rate-Limit-Retry-After-Seconds") or error.headers.get("Retry-After", "")
     error.close()
     if status == 429:
         delay = max(1, int(retry_after)) if re.fullmatch(r"\d{1,8}", retry_after) else 60
-        return OpenSkyError(429, f"OpenSky’s request limit was reached. Try again in {delay} seconds.", delay)
-    if status in (401, 403) or (token_request and status == 400):
-        return OpenSkyError(502, "OpenSky denied access. Check the server’s OpenSky API client settings.")
-    return OpenSkyError(502, f"OpenSky returned HTTP {status}. Try again later.")
+        return AircraftFeedError(429, f"{source}’s request limit was reached. Try again in {delay} seconds.", delay)
+    if source == "OpenSky" and (status in (401, 403) or (token_request and status == 400)):
+        return AircraftFeedError(502, "OpenSky denied access. Check the server’s OpenSky API client settings.")
+    return AircraftFeedError(502, f"{source} returned HTTP {status}. Try again later.")
 
 
 class OpenSkyClient:
+    source = "OpenSky Network"
+
     def __init__(self, client_id, client_secret):
         self.client_id = client_id
         self.client_secret = client_secret
@@ -252,7 +256,7 @@ class OpenSkyClient:
                 raise upstream_error(error, token_request=True) from None
             token = result.get("access_token") if isinstance(result, dict) else None
             if not isinstance(token, str) or not token:
-                raise OpenSkyError(502, "OpenSky did not return an access token.")
+                raise AircraftFeedError(502, "OpenSky did not return an access token.")
             lifetime = result.get("expires_in", 1800)
             self.token = token
             self.token_expires_at = monotonic() + max(0, lifetime - 30 if finite_number(lifetime) else 0)
@@ -266,14 +270,14 @@ class OpenSkyClient:
 
     def current_states(self, params):
         if bool(self.client_id) != bool(self.client_secret):
-            raise OpenSkyError(503, "Set both OpenSky API client variables on the server, or leave both unset.")
+            raise AircraftFeedError(503, "Set both OpenSky API client variables on the server, or leave both unset.")
         with self.states_lock:
             delay = math.ceil(self.states_resume_at - monotonic())
             if delay > 0:
-                raise OpenSkyError(429, f"OpenSky’s request limit was reached. Try again in {delay} seconds.", delay)
+                raise AircraftFeedError(429, f"OpenSky’s request limit was reached. Try again in {delay} seconds.", delay)
             try:
                 return self.request_states(params)
-            except OpenSkyError as error:
+            except AircraftFeedError as error:
                 if error.status == 429:
                     self.states_resume_at = monotonic() + error.retry_after
                 raise
@@ -295,7 +299,7 @@ class OpenSkyClient:
         snapshot_at, states = state_payload(self.current_states({"icao24": icao24, "extended": 1}))
         observation = next((plane for state in states if (plane := aircraft_state(state, True))
                             and plane["id"] == icao24 and plane["positionTime"] is not None), None)
-        return {"source": "OpenSky Network", "snapshotAt": snapshot_at, "observation": observation}
+        return {"source": self.source, "snapshotAt": snapshot_at, "observation": observation}
 
     def snapshot(self, city, center, radius_km, include_ground=False):
         snapshots = []
@@ -305,12 +309,102 @@ class OpenSkyClient:
             snapshots.append(aircraft_snapshot(payload, bounds, center, radius_km, include_ground))
         aircraft = {plane["id"]: plane for snapshot in snapshots for plane in snapshot["aircraft"]}
         return {
-            "source": "OpenSky Network",
+            "source": self.source,
             "city": city,
             "radiusKm": radius_km,
             "includeGround": include_ground,
             "snapshotAt": min(snapshot["snapshotAt"] for snapshot in snapshots),
             "aircraft": sorted(aircraft.values(), key=lambda plane: (plane["callsign"], plane["id"])),
+        }
+
+
+def adsb_aircraft(state, snapshot_seconds):
+    if not isinstance(state, dict) or state.get("category") in ("C1", "C2", "C3", "C4", "C5"):
+        return None
+    icao24 = state.get("hex")
+    lat, lon = state.get("lat"), state.get("lon")
+    if not isinstance(icao24, str) or not re.fullmatch(r"[a-fA-F0-9]{6}", icao24):
+        return None
+    if not (finite_number(lat) and finite_number(lon) and -90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    callsign = state.get("flight")
+    altitude = state.get("alt_baro")
+    speed = state.get("gs")
+    track = state.get("track")
+    vertical_rate = state.get("baro_rate")
+    if not finite_number(vertical_rate):
+        vertical_rate = state.get("geom_rate")
+    age = state.get("seen_pos")
+    return {
+        "id": icao24.lower(),
+        "callsign": (callsign.strip() if isinstance(callsign, str) else "") or icao24.upper(),
+        "lat": lat,
+        "lon": lon,
+        "positionTime": int(snapshot_seconds - age) if finite_number(age) and 0 <= age < snapshot_seconds else None,
+        "onGround": altitude == "ground" or state.get("ground") is True,
+        "altitudeFeet": round(altitude) if finite_number(altitude) else None,
+        "groundSpeedMps": speed * 1852 / 3600 if finite_number(speed) and speed >= 0 else None,
+        "verticalRateMps": vertical_rate / (60 * FEET_PER_METER) if finite_number(vertical_rate) else None,
+        "heading": track % 360 if finite_number(track) else None,
+    }
+
+
+class AdsbLolClient:
+    source = "adsb.lol"
+
+    def __init__(self, api_key):
+        self.headers = {"User-Agent": "Planes Overhead classroom preview"}
+        if api_key:
+            self.headers["x-api-key"] = api_key
+        self.cache = {}
+        self.request_lock = Lock()
+        self.resume_at = 0
+
+    def current_aircraft(self, path):
+        with self.request_lock:
+            now = monotonic()
+            saved = self.cache.get(path)
+            if saved and now - saved[0] < ADSB_LOL_CACHE_SECONDS:
+                return saved[1]
+            delay = math.ceil(self.resume_at - now)
+            if delay > 0:
+                raise AircraftFeedError(429, f"adsb.lol’s request limit was reached. Try again in {delay} seconds.", delay)
+            try:
+                payload = request_json(f"{ADSB_LOL_URL}/{path}", headers=self.headers)
+            except HTTPError as error:
+                failure = upstream_error(error, source=self.source)
+                if failure.status == 429:
+                    self.resume_at = monotonic() + failure.retry_after
+                raise failure from None
+            timestamp = payload.get("now") if isinstance(payload, dict) else None
+            if not finite_number(timestamp) or not isinstance(payload.get("ac"), list):
+                raise ValueError("Missing adsb.lol snapshot fields")
+            snapshot_seconds = timestamp / 1000
+            snapshot_at = datetime.fromtimestamp(snapshot_seconds, timezone.utc).isoformat()
+            aircraft = [plane for state in payload["ac"] if (plane := adsb_aircraft(state, snapshot_seconds))]
+            result = snapshot_at, aircraft
+            if path not in self.cache and len(self.cache) >= 128:
+                del self.cache[next(iter(self.cache))]
+            self.cache[path] = monotonic(), result
+            return result
+
+    def observation(self, icao24):
+        snapshot_at, aircraft = self.current_aircraft(f"hex/{icao24}")
+        observation = next((plane for plane in aircraft if plane["id"] == icao24 and plane["positionTime"] is not None), None)
+        return {"source": self.source, "snapshotAt": snapshot_at, "observation": observation}
+
+    def snapshot(self, city, center, radius_km, include_ground=False):
+        # Round the center sent upstream and expand the query to cover the original circle.
+        rounded = tuple(round(coordinate, 2) for coordinate in center)
+        offset_km = distance_km(center, *rounded)
+        radius_nm = math.ceil((radius_km + offset_km) / 1.852)
+        lat, lon = rounded
+        snapshot_at, aircraft = self.current_aircraft(f"point/{lat:.2f}/{lon:.2f}/{radius_nm}")
+        nearby = [plane for plane in aircraft if (include_ground or not plane["onGround"])
+                  and distance_km(center, plane["lat"], plane["lon"]) <= radius_km]
+        return {
+            "source": self.source, "city": city, "radiusKm": radius_km, "includeGround": include_ground,
+            "snapshotAt": snapshot_at, "aircraft": sorted(nearby, key=lambda plane: (plane["callsign"], plane["id"])),
         }
 
 
@@ -335,15 +429,16 @@ class Handler(BaseHTTPRequestHandler):
     def send_json(self, status, payload):
         self.send_content(status, "application/json", json.dumps(payload).encode("utf-8"))
 
-    def send_opensky(self, fetch, *args):
+    def send_aircraft(self, fetch, *args):
+        source = self.server.aircraft_feed.source
         try:
             result = fetch(*args)
-        except OpenSkyError as error:
+        except AircraftFeedError as error:
             self.send_json(error.status, {"error": str(error), "retryAfterSeconds": error.retry_after})
         except (TimeoutError, URLError):
-            self.send_json(502, {"error": "Couldn’t reach OpenSky. Check your internet connection and try again."})
+            self.send_json(502, {"error": f"Couldn’t reach {source}. Try again later."})
         except (ValueError, OverflowError, OSError):
-            self.send_json(502, {"error": "OpenSky returned an unreadable response. Try again later."})
+            self.send_json(502, {"error": f"{source} returned an unreadable response. Try again later."})
         else:
             self.send_json(200, result)
 
@@ -393,9 +488,9 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/aircraft/observation":
                 aircraft = query.get("icao24", [])
                 if len(aircraft) != 1 or not re.fullmatch(r"[a-f0-9]{6}", aircraft[0]):
-                    self.send_json(400, {"error": "Select a valid OpenSky aircraft to record."})
+                    self.send_json(400, {"error": "Select a valid live aircraft to record."})
                     return
-                self.send_opensky(self.server.opensky.observation, aircraft[0])
+                self.send_aircraft(self.server.aircraft_feed.observation, aircraft[0])
                 return
             cities = query.get("city", ["new-york"])
             if len(cities) != 1 or (cities[0] != "device" and cities[0] not in CITY_CENTERS):
@@ -415,16 +510,23 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 self.send_json(400, {"error": "The location coordinates were invalid. Try locating again or pick a city."})
                 return
-            self.send_opensky(self.server.opensky.snapshot, city, center, int(radii[0]), ground == ["1"])
+            self.send_aircraft(self.server.aircraft_feed.snapshot, city, center, int(radii[0]), ground == ["1"])
         else:
             self.send_error(404)
 
 
 if __name__ == "__main__":
+    provider = os.getenv("PLANES_OVERHEAD_AIRCRAFT_FEED", "opensky")
+    if provider == "opensky":
+        feed = OpenSkyClient(os.getenv("OPENSKY_CLIENT_ID", ""), os.getenv("OPENSKY_CLIENT_SECRET", ""))
+    elif provider == "adsb.lol":
+        feed = AdsbLolClient(os.getenv("ADSB_LOL_API_KEY", ""))
+    else:
+        raise SystemExit("PLANES_OVERHEAD_AIRCRAFT_FEED must be opensky or adsb.lol.")
     host = os.getenv("PLANES_OVERHEAD_HOST", "127.0.0.1")
     port = int(os.getenv("PORT", "8000"))
     with ThreadingHTTPServer((host, port), Handler) as server:
-        server.opensky = OpenSkyClient(os.getenv("OPENSKY_CLIENT_ID", ""), os.getenv("OPENSKY_CLIENT_SECRET", ""))
+        server.aircraft_feed = feed
         print(f"Planes Overhead is listening on {host}:{server.server_port}", flush=True)
         try:
             server.serve_forever()

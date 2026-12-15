@@ -167,6 +167,8 @@ const locationButton = document.querySelector('#use-location');
 const modeBadge = document.querySelector('#mode-badge');
 const modeLabel = document.querySelector('#mode-label');
 const liveUpdate = document.querySelector('#live-update');
+const snapshotSource = document.querySelector('#snapshot-source');
+const adsbCredit = document.querySelector('#adsb-credit');
 const lastUpdateTime = document.querySelector('#last-update-time');
 const snapshotTime = document.querySelector('#snapshot-time');
 const refreshStatus = document.querySelector('#refresh-status');
@@ -217,6 +219,7 @@ const replaySpeed = 10;
 const replayPlotInset = 8;
 const recordingDuration = 600_000;
 const recordingInterval = 30_000;
+const liveAircraftSources = ['OpenSky Network', 'adsb.lol'];
 const gapThreshold = recordingInterval / 1000 + 15;
 
 const sharedView = new URLSearchParams(location.search);
@@ -1352,7 +1355,7 @@ function updateRecordingControls() {
   const count = recording.observations.length;
   const phase = active ? 'Recording' : 'Recording stopped for';
   const summary = `${phase} ${recording.callsign} · ${count} ${count === 1 ? 'observation' : 'observations'}.`;
-  const schedule = active ? 'Checks OpenSky about every 30 seconds.' : '';
+  const schedule = active ? `Checks ${recording.source} about every 30 seconds.` : '';
   setNotice(recordingStatus, [summary, recording.message, schedule].filter(Boolean).join(' '), recording.error);
 }
 
@@ -1409,18 +1412,18 @@ async function pollRecording(session) {
     });
     if (!session.active) return;
     if (response.status === 404) {
-      stopRecording('Restart the local server with python3 server.py to use OpenSky recording.', true);
+      stopRecording('Restart the local server with python3 server.py to use live recording.', true);
       return;
     }
     const payload = await response.json();
     if (!session.active) return;
     if (response.status === 429) {
-      stopRecording(payload.error || 'OpenSky’s request limit was reached.', true);
+      stopRecording(payload.error || `${session.source}’s request limit was reached.`, true);
       return;
     }
-    if (!response.ok) throw new Error(payload.error || 'Couldn’t fetch an OpenSky observation.');
-    if (payload.source !== 'OpenSky Network' || !Object.hasOwn(payload, 'observation')) {
-      throw new Error('The local server returned an unreadable OpenSky observation.');
+    if (!response.ok) throw new Error(payload.error || `Couldn’t fetch an observation from ${session.source}.`);
+    if (payload.source !== session.source || !Object.hasOwn(payload, 'observation')) {
+      throw new Error('The server returned an unreadable aircraft observation.');
     }
     if (performance.now() >= session.deadline) {
       stopRecording('Reached the 10-minute limit.');
@@ -1428,7 +1431,7 @@ async function pollRecording(session) {
     }
     const saved = saveObservation(session, payload.observation);
     session.missed = !saved;
-    session.message = saved ? '' : 'OpenSky hasn’t returned a new position for this aircraft.';
+    session.message = saved ? '' : `${session.source} hasn’t returned a new position for this aircraft.`;
     session.error = false;
   } catch (error) {
     if (!session.active) return;
@@ -1449,10 +1452,10 @@ function startRecording() {
   if (!liveAircraftEnabled || replayTracks || !lastSnapshot || currentRequest || recording?.active
       || !/^[0-9a-f]{6}$/.test(selectedAircraft?.id)) return;
   const session = {
-    id: selectedAircraft.id, callsign: selectedAircraft.callsign,
+    id: selectedAircraft.id, callsign: selectedAircraft.callsign, source: lastSnapshot.source,
     location: activeLocation, mapKey: activeMapKey,
     active: true, deadline: performance.now() + recordingDuration, observations: [],
-    missed: false, error: false, message: 'Waiting for the first OpenSky position.',
+    missed: false, error: false, message: `Waiting for the first position from ${lastSnapshot.source}.`,
   };
   recording = session;
   session.endTimer = setTimeout(() => stopRecording('Reached the 10-minute limit.'), recordingDuration);
@@ -1826,13 +1829,16 @@ function updateLiveStatus() {
   const live = !replay && lastSnapshot !== null;
   const stale = live && Boolean(refreshFailure);
   modeBadge.classList.toggle('is-live', live && !stale);
-  modeLabel.textContent = replayRecording ? 'OpenSky replay' : replay ? 'Demo replay' : stale ? 'Older live data' : live ? 'Live data' : 'Demo mode';
+  const replaySource = replayRecording?.source === 'OpenSky Network' ? 'OpenSky' : replayRecording?.source;
+  modeLabel.textContent = replayRecording ? `${replaySource} replay` : replay ? 'Demo replay' : stale ? 'Older live data' : live ? 'Live data' : 'Demo mode';
   demoButton.hidden = !live;
   liveUpdate.hidden = !live;
+  adsbCredit.hidden = (replayRecording?.source ?? (live ? lastSnapshot.source : null)) !== 'adsb.lol';
   if (!live) return;
 
   lastUpdateTime.dateTime = lastSnapshot.updatedAt.toISOString();
   lastUpdateTime.textContent = formatSnapshotTime(lastSnapshot.updatedAt);
+  snapshotSource.textContent = `${lastSnapshot.source} snapshot`;
   snapshotTime.dateTime = lastSnapshot.capturedAt.toISOString();
   snapshotTime.textContent = formatSnapshotTime(lastSnapshot.capturedAt);
 }
@@ -1903,9 +1909,9 @@ async function refreshAircraft(searchedArea = null) {
     if (response.status === 400 && cityId === 'device') {
       throw new Error('Restart the local server with python3 server.py to refresh around the selected coordinates.');
     }
-    if (!response.ok) throw new Error(payload.error || 'Couldn’t load aircraft from OpenSky.');
+    if (!response.ok) throw new Error(payload.error || 'Couldn’t load live aircraft.');
     const capturedAt = new Date(payload.snapshotAt);
-    if (!Array.isArray(payload.aircraft) || Number.isNaN(capturedAt.valueOf()) || payload.source !== 'OpenSky Network') {
+    if (!Array.isArray(payload.aircraft) || Number.isNaN(capturedAt.valueOf()) || !liveAircraftSources.includes(payload.source)) {
       throw new Error('The local server returned an unreadable aircraft snapshot.');
     }
     if (currentRequest !== controller) return;
@@ -1922,6 +1928,7 @@ async function refreshAircraft(searchedArea = null) {
       resetMap();
     }
     lastSnapshot = {
+      source: payload.source,
       capturedAt,
       updatedAt: new Date(),
       radiusKm: requestedRadius,
