@@ -1,67 +1,63 @@
 # Planes Overhead
 
-An interactive map of Boston, New York, Chicago, or your current location with an offline demo and on-demand aircraft snapshots from OpenSky Network.
+Planes Overhead is an interactive map for exploring nearby aircraft. Center it on Boston, New York, Chicago, your location, or a point you choose. Explore fictional flights in Demo mode or fetch a live aircraft snapshot from the OpenSky Network. The map, airport locations, and fictional flights are bundled with the project.
 
-## Run the live preview
+## Run locally
 
-Open Terminal, change to the project folder, and run the server. It uses Python 3.9 or later and has no packages to install.
+You need **Python 3.9 or later** and a modern browser. The app uses the Python standard library, so there are no packages to install.
+
+If you already have the project folder, open a terminal there. To get a fresh copy, clone the repository with a GitHub account that has access.
 
 ```sh
-cd ~/Desktop/Codex/VibeCoding
+git clone https://github.com/zs3474/planes-overhead.git
+cd planes-overhead
+```
+
+Start the server from the project folder and leave the terminal running.
+
+```sh
 python3 server.py
 ```
 
-Leave Terminal running and open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) in your browser. The map starts in New York in **Demo mode**. If you already had the server running before an update, press **Control-C**, run `python3 server.py` again, and reload the page.
+Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) in your browser. A fresh visit starts in New York in **Demo mode**. Press **Control-C** in the terminal to stop the server. For an offline demo, open [index.html](index.html) directly in your browser. Live aircraft and airport weather require the server and internet access.
 
-## Use your current location
+## Demo and Live modes
 
-Click **Use my location** and allow location access in your browser. The map centers on your position, and the next **Refresh** searches a rounded area around it. If you decline, you can use **Location** to pick Boston, New York, or Chicago and refresh as usual. Choosing a city also lets you leave the current-location view at any time.
+| Feature | Demo mode | Live mode |
+| --- | --- | --- |
+| Aircraft on the map | Fictional aircraft are generated around the selected center. | **Refresh** fetches an OpenSky snapshot for the selected area. |
+| Search and inspect | Search by callsign, sort the aircraft table, filter ground traffic, and select markers for flight details. | The same controls work on the loaded snapshot. Aircraft with a reported position time show its age. |
+| Replay | **Replay demo** plays ten minutes of fictional flights. Save a demo replay as JSON and reopen it with **Import demo replay**. | Record one selected aircraft and replay its observed positions. The recording stays in the current browser tab. |
+| Airports and weather | The airport overlay works offline. Airport weather is available when connected to the server and internet. | The same airport overlay and weather reports are available. Weather uses a separate data source. |
 
-Open **Custom coordinates** to enter decimal degrees and choose **Set center**. Latitude accepts −90 to 90 and longitude accepts −180 to 180. The next **Refresh** searches around the new center.
+Click **Use demo** to leave the live snapshot. Choosing a new center also returns to fictional aircraft until a live search succeeds.
 
-## Verify a live request
+## Use the map
 
-1. Pick a **Location** and a **Radius** of **25 km**, **50 km**, or **100 km**. The dashed boundary is centered on your chosen location. Click **Refresh** to fetch live aircraft within that distance. A successful request switches the badge to **Live data**. **Last successful update** shows when the map received the data, and **OpenSky Network snapshot** shows when the provider recorded it. Both use the selected city’s time zone or your browser’s time zone for **My location**. **0 shown** means the current filters found no aircraft with positions in the selected area.
-2. Click a plane. Its icon points in the direction of travel. **Track** shows OpenSky’s true track in degrees clockwise from true north. Use **ft / m** next to **Flight details** to switch barometric altitude between feet and whole meters in the list, details, and popup. In Demo mode, **KITE508** reads **6,800 ft** or **2,073 m**. When OpenSky omits track, the map uses a crosshair and the detail says **Unavailable**.
-3. To check the request itself, open your browser’s developer tools, select **Network**, then click **Refresh** again. `GET /api/aircraft?city=chicago&radiusKm=50&includeGround=1` is the request for 50 km around Chicago. Check for `200`, `city` set to `chicago`, `radiusKm` set to `50`, `source` set to `OpenSky Network`, and a `snapshotAt` timestamp in the response.
-4. **Hide ground aircraft** starts checked. Uncheck it to include aircraft that OpenSky reports as **On ground**. The checkbox filters the current snapshot immediately. In Demo mode, unchecking it reveals the fictional aircraft **RAMP218**.
-5. With **Hide ground aircraft** checked, New York’s demo counts are five, six, and seven for **25 km**, **50 km**, and **100 km**. Shrinking or widening a live radius filters the last snapshot immediately. If the new radius reaches beyond that snapshot, click **Refresh** to load the full area.
-6. The aircraft table shows callsign, altitude, ground speed in knots, distance in kilometers, and the reported position time. It starts nearest first. Click any column heading to sort, then click again to reverse the order. Missing values stay at the end. Select a row to highlight that aircraft on the map.
-7. **Aircraft by altitude** counts the same filtered aircraft as the list. The middle band includes 10,000 and 30,000 ft. Aircraft with unavailable altitude appear under **Missing altitude**.
-8. **Vertical motion** comes from the aircraft’s reported vertical rate. Rates from −100 to +100 ft/min are **Approximately level**. Rates outside that range are **Climbing** or **Descending**. A missing rate appears as **Unknown**.
-9. **Position updated** shows the age of each aircraft’s own OpenSky position in the list and flight details. It counts up without another refresh. On the live map, an amber dashed ring marks a position that is 30 seconds old or more. A missing position timestamp displays **Unknown**.
+1. Choose **Location** and a **Radius** of 25, 50, or 100 km. For a custom center, enter decimal latitude and longitude under **Custom coordinates**, allow access through **Use my location**, or select **Pick a spot on the map**. Picking a spot also requests live aircraft when the server is available.
+2. Click **Refresh** to load aircraft around the chosen center. After panning, **Search this area** requests aircraft around the map’s current center. If you widen the radius in Live mode, refresh to load the larger area.
+3. Select a marker or aircraft table row to inspect barometric altitude, true track, and vertical motion. Switch altitude units with **ft / m**. The sortable table also shows ground speed, distance, and observation time. **Hide ground aircraft** starts enabled. **Aircraft by altitude** summarizes the filtered list and counts missing altitudes separately.
+4. Zoom in by selecting a numbered cluster. Enable **Speed and direction** to draw arrows for aircraft with reported speed and track. On a phone, turn on **Pan map** to drag the map. With the map focused, the arrow keys pan and **+** or **−** zoom. **Escape** closes flight details and returns focus to the control that opened them.
 
-Type any part of a callsign in **Search by callsign** to filter the loaded live or demo aircraft. Matches appear on the map and in the list. Select a match to center the map on it, and clear the search to show all aircraft allowed by the current radius and ground filter.
+Enable **Airports** to see amber runway markers and short codes. Select an airport for its name, code, and coordinates. The amber circle shows the 10 km radius used to count nearby aircraft in the currently filtered data. **Airport Weather** shows wind, visibility, and observation time from the latest available METAR in the past two hours. [OurAirports data](https://ourairports.com/data/) · [Aviation Weather Center API](https://aviationweather.gov/data/api/)
 
-If the page asks for an updated server, stop the running process with **Control-C**, run `python3 server.py` in the same Terminal window, then click **Refresh**. The restart loads support for OpenSky’s vertical-rate field.
+**Copy map view** shares a named city and radius. A device, custom, or picked location falls back to the last named city so the link omits precise coordinates. To share with someone on another device, copy from the app’s public URL once it is hosted. Links copied from localhost open the recipient’s own machine.
 
-If a refresh fails after live data loaded, the badge changes to **Older live data**. The map keeps the last successful snapshot and its timestamps until a refresh succeeds or you change locations or choose **Use demo**. If the first refresh fails, the page stays in Demo mode. You can also double-click `index.html` in Finder for an offline demo.
+## Replay aircraft
 
-## Record and replay a live aircraft
+**Demo replay.** Select **Replay demo**, pick an aircraft, and press **Play** or drag the timeline. The map marker, track trail, and altitude chart follow the replay position. Click the altitude chart to seek. **Save this replay** downloads a JSON file with the timeline, selected aircraft, saved position in the timeline, and map settings. **Import demo replay** reopens it at the saved time. Imported files are read in the browser. A replay saved around a custom center includes its coordinates.
 
-1. Restart the local server with `python3 server.py`, reload the page, and click **Refresh**. Once the badge reads **Live data**, select a plane on the map or in the aircraft list.
-2. Click **Start recording** and keep the tab open. If the selected aircraft’s map position is less than 30 seconds old, the app saves it as the first observation. Otherwise it checks OpenSky immediately. The app then checks about every 30 seconds for up to 10 minutes and counts each valid position timestamp once, even after the aircraft leaves the search radius. When you see at least **2 observations**, click **Stop recording** and **Replay recording**. If the count stays at 0 or 1, refresh and try a moving aircraft whose position was recently updated.
-3. Compare the first and last observations by dragging the timeline or using **Home** and **End**. Click a dot on **Replay altitude** to jump to the same position on the map. Arrow keys on either control step between recorded observations. The chart and marker use the same timestamp, and the trail shortens as you go back.
+**OpenSky replay.** In Live mode, choose a moving aircraft with a recent position and click **Start recording**. A position less than 30 seconds old can serve as the first observation. The app checks OpenSky about every 30 seconds for up to ten minutes. After at least two distinct position timestamps are saved, click **Stop recording**, then **Replay recording**. The timeline shows the recorded time range and any coverage gaps. Live recordings are held in memory in the current tab, and starting a new recording replaces the previous one.
 
-**OpenSky replay** shows the time range from the first to the last saved observation. A missed poll or an interval over 45 seconds creates a coverage gap. The chart shades these intervals and the map leaves the position blank inside them. Missing altitude and track values stay blank. Recordings are held in the current tab, and starting a new recording replaces the previous one.
+## OpenSky Network data and setup
 
-The local server uses the same OpenSky connection as **Refresh**. If OpenSky returns a rate limit, recording stops, the server honors the retry delay, and any recording with two or more valid observations remains playable. [OpenSky API credit limits](https://openskynetwork.github.io/opensky-api/rest.html#api-credits)
+The browser requests aircraft from the app’s Python server. The server calls OpenSky’s `GET /states/all` endpoint with a geographic bounding box, then filters the positions to the selected radius. Recording requests the same endpoint by the aircraft’s ICAO24 address. The app uses reported positions, callsigns, barometric altitude, ground speed, true track, vertical rate, and ground status when available. [OpenSky REST API](https://openskynetwork.github.io/opensky-api/rest.html#all-state-vectors)
 
-## Replay fictional flights
+Check **Last successful update** for when the app received the data and **OpenSky Network snapshot** for the source timestamp. Aircraft position times can be older than the snapshot. An amber dashed ring marks positions at least 30 seconds old. If a refresh fails after a successful one, the app keeps the last snapshot and labels it **Older live data**. If OpenSky rate-limits requests, the server honors the retry window and any recording with two or more observations remains replayable. [OpenSky API limits](https://openskynetwork.github.io/opensky-api/rest.html#api-credits)
 
-Select **Replay demo** to see 10 minutes of fictional flights around the selected location. Use **Play** and **Pause** to run the clock at 10× speed or drag **Replay time** to pause and jump to any second. Focus the slider and use the arrow keys to move one second at a time. Select a plane to see its altitude and track at that moment.
+The server tries anonymous access when neither credential variable is set. If you have an OpenSky API client, set **both** `OPENSKY_CLIENT_ID` and `OPENSKY_CLIENT_SECRET` in the environment of the server process. The server exchanges them for a bearer token and keeps the credentials and token out of the browser. Keep actual values out of source files, commits, and screenshots. [OpenSky authentication](https://openskynetwork.github.io/opensky-api/rest.html#authentication)
 
-The selected plane’s trail runs from the start of replay to its highlighted marker at the current time. Scrub backward to shorten the trail. If the selected plane leaves the radius, its marker and trail return when you scrub to a time when it’s in range.
-
-Click **Replay altitude** in **Flight details** to pause and jump to that time. The chart follows the selected aircraft and the **ft / m** setting. You can also tab to the chart and use the arrow keys to seek while keeping the chart in view.
-
-Click **Save this replay** during a Demo replay to download a JSON file with the full timeline, selected aircraft, and playback position. Use **Import demo replay** to open that file later. Playback starts paused at the saved time, with the same aircraft observations, map center, radius, and altitude unit. The file stays on your device and includes the coordinates used to center the replay.
-
-Select **Replay demo** again to return to Demo mode or your previous live snapshot. Select **Refresh** to request live aircraft. The replay also works offline.
-
-## Optional OpenSky API client
-
-Anonymous requests work without setup and have a smaller daily quota. To authenticate, sign in to OpenSky and create an API client from your account page. In the Mac’s default `zsh` Terminal, stop the running server and use these prompts to set credentials for the next server process.
+On macOS with the default `zsh` shell, run these prompts from the project folder before starting the server. The secret is entered without echoing it or placing it in shell history.
 
 ```zsh
 read -r 'OPENSKY_CLIENT_ID?OpenSky client ID: '
@@ -71,30 +67,6 @@ export OPENSKY_CLIENT_ID OPENSKY_CLIENT_SECRET
 python3 server.py
 ```
 
-The secret prompt hides what you type and keeps the secret out of shell history. The server exchanges these values for an OpenSky bearer token. The browser only receives aircraft fields and the snapshot timestamp. [OpenSky REST API documentation](https://openskynetwork.github.io/opensky-api/rest.html)
+## Map data
 
-## Map controls and sources
-
-Drag the map to pan, use **+** or **−** to zoom, and click the crosshair to recenter on the selected city. With the map focused, the arrow keys pan and **+** or **−** zoom. Use **Tab** to reach a marker and **Enter** to select it.
-
-Nearby aircraft share a numbered marker when zoomed out. Select the number to zoom in on that group. The aircraft list still shows individual flights, and selecting one shows its own marker on the map.
-
-Press **Escape** to close **Flight details** and return focus to the aircraft marker or list row that opened it.
-
-**Copy map view** copies a link that opens this app with the selected city and radius. If you are using your location, custom coordinates, or a searched area, the link uses the last named city you selected. The link contains only the city and radius settings.
-
-After you move the map center, click **Search this area** to fetch aircraft within the selected radius around that point. A successful search makes that area the center for the next **Refresh**. If the search fails, the map keeps the last successful snapshot and you can retry from the map.
-
-Select **Pick a spot on the map**, then click or tap a point to move the search center there. The radius redraws and the app requests nearby aircraft once. With the map focused, you can pan with the arrow keys and press **Enter** to pick its center. Select **Cancel picking** or press **Escape** to exit without changing the search area.
-
-Turn on **Speed and direction** below the map to draw arrows along each aircraft’s true track. Faster ground speeds produce proportionally longer arrows. The legend shows examples in knots. A stationary aircraft or one missing speed or track has no arrow. Restart the local server to load ground speed if it was running before this update.
-
-Turn on **Airports** below the map to show amber runway markers for nearby large and medium airports. Short airport codes appear where they fit and disappear when the map gets crowded as you zoom out. The overlay starts off and works offline with the bundled public-domain airport data. [OurAirports data](https://ourairports.com/data/)
-
-Select an airport marker or use the picker below the map. The selected airport lights up, and the details panel shows its name, code, and coordinates. The amber circle marks the 10 km area used to count nearby aircraft from the current map data and filters.
-
-**Airport Weather** shows reported wind, prevailing visibility, and the observation time from the latest Aviation Weather Center METAR. It shows **Weather unavailable** if the station has no report from the last two hours. Weather requires internet access and the local server. [Aviation Weather Center Data API](https://aviationweather.gov/data/api/)
-
-On a phone, swipe over the map to scroll the page or turn on **Pan map** to drag the map itself. The map buttons sit directly below it. Flight details appear above the aircraft list, and **View map** takes you back to the highlighted plane.
-
-The regional basemaps use simplified 2024 county boundaries and primary roads from the U.S. Census Bureau. Locations outside these regions use Natural Earth’s world basemap. [Cartographic boundary files](https://www.census.gov/geographies/mapping-files/2024/geo/carto-boundary-file.html) · [TIGER/Line primary roads](https://www2.census.gov/geo/tiger/TIGER2024/PRIMARYROADS/) · [Natural Earth](https://www.naturalearthdata.com/)
+The bundled basemaps use U.S. Census Bureau county boundaries and primary roads for the three cities and Natural Earth data elsewhere. [Census cartographic boundaries](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html) · [Census TIGER/Line primary roads](https://www2.census.gov/geo/tiger/TIGER2024/PRIMARYROADS/) · [Natural Earth](https://www.naturalearthdata.com/)
