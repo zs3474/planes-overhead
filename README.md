@@ -1,5 +1,7 @@
 # Planes Overhead
 
+[Open the public website](https://planes-overhead-0uex.onrender.com/). It starts in Demo mode. Click **Refresh** to load live aircraft.
+
 Planes Overhead is an interactive map for exploring nearby aircraft. Center it on Boston, New York, Chicago, your location, or a point you choose. Explore fictional flights in Demo mode or fetch a live snapshot from adsb.lol on the hosted site and OpenSky Network by default when running locally. The map, airport locations, and fictional flights are bundled with the project.
 
 ## Run locally
